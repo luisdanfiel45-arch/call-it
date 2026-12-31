@@ -1,0 +1,2011 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Call it</title>
+<meta name="description" content="A shotcaller test for esports booths, played in about 75 seconds.">
+<style>
+:root {
+  --red: #ee352e;
+  --blue: #2440e6;
+  --green: #00915a;
+  --ink: #1d2329;
+  --soft: #56636d;
+  --rail: #c3ccd1;
+  --rail-dark: #9aa7ae;
+  --magnet: #ffc91f;
+  font: 500 clamp(16px, 1.25vw + 0.35vh, 26px)/1.4 "Avenir Next", "Segoe UI Variable Text", "Segoe UI", "Helvetica Neue", Ubuntu, sans-serif;
+  color: #fff;
+}
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; overflow: hidden; }
+body {
+  background: var(--ink);
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+}
+#board, #screen { position: fixed; inset: 0; }
+#board { overflow: hidden; }
+#board svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; overflow: visible; }
+#board .marks { pointer-events: none; }
+:root { --gear: #1d2329; }
+#board.dark { --gear: #fff; }
+#board.dark .mates { opacity: 0.9; }
+.bubble { animation: pop 0.22s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+@keyframes pop { from { transform: scale(0.3); opacity: 0; } }
+.flood { opacity: 0; transition: opacity 0.12s; }
+.flood.on { opacity: 1; }
+
+/* board */
+.site { cursor: pointer; outline: none; }
+.site .hit { fill: transparent; }
+.site:focus-visible .hit { stroke: #fff; stroke-width: 4; stroke-dasharray: 2 12; stroke-linecap: round; }
+.home .site, .result .site { pointer-events: none; }
+@media (hover: hover) { .match .site:hover .hit { fill: #ffffff1f; } }
+.site { transition: opacity 0.2s; }
+.site.cold { opacity: 0.25; }
+.mate { transform-box: fill-box; transform-origin: 50% 60%; }
+.mate .mouth { transform-box: fill-box; transform-origin: center; }
+.mate.talk { animation: nod 0.32s ease-out; }
+.mate.shout { animation: jump 0.42s ease-out; }
+.mate.talk .mouth { animation: speak 0.32s linear; }
+.mate.shout .mouth { animation: speak 0.42s linear 1.3; }
+@keyframes nod { 40% { transform: scale(1.1); } }
+@keyframes jump { 35% { transform: translateY(-20px) scale(1.24); } 70% { transform: translateY(3px) scale(0.98); } }
+@keyframes speak { 20%, 60% { transform: scaleY(4.4); } 40% { transform: scaleY(1.4); } }
+.tray line { stroke-width: 34; stroke-linecap: round; }
+.tray .gone { stroke: #38424b; }
+.tray .left { stroke: var(--magnet); }
+.rubber text { font-weight: 800; font-size: 40px; fill: var(--ink); font-variant-numeric: tabular-nums; }
+.voice { fill: none; stroke-width: 4; stroke-linecap: round; stroke-dasharray: 1; animation: voice 0.5s ease-out both; }
+@keyframes voice { from { stroke-dashoffset: 1; opacity: 0.7; } 50% { stroke-dashoffset: 0; opacity: 0.5; } to { stroke-dashoffset: 0; opacity: 0; } }
+.marks > g { transition: transform 0.18s ease-out, opacity 0.18s; }
+.marks .rubbed { opacity: 0; }
+.line { transform-box: fill-box; transform-origin: center; animation: land 0.16s ease-out, dry 3.6s 0.5s ease-in both; }
+@keyframes land { from { transform: scale(1.35); } }
+@keyframes dry { from { opacity: 1; } to { opacity: 0.55; } }
+.settled .line { animation: none; opacity: 0; transition: opacity 0.1s; }
+.burst { animation: burst 0.5s cubic-bezier(0.1, 0.9, 0.3, 1) both; }
+@keyframes burst { from { transform: scale(0.35); opacity: 0; } 40% { opacity: 1; } to { transform: scale(1); opacity: 1; } }
+.stroke { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 0.2s ease-out forwards; }
+.stroke.slow { animation-duration: 0.5s; animation-delay: 0.25s; }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+.enemy { --d: 0ms; --fx: 0px; --fy: 0px; }
+.enemy { animation: rush 0.42s var(--d) cubic-bezier(0.2, 0.8, 0.3, 1.1) both; }
+.enemy.via { animation: bait 0.75s var(--d) ease-in-out both; }
+@keyframes rush { from { transform: translate(var(--fx), var(--fy)); } }
+@keyframes bait { from { transform: translate(var(--fx), var(--fy)); } 45% { transform: translate(var(--fx), 0); } }
+.card-text { text-align: center; font-size: 38px; line-height: 1.3; font-weight: 600; animation: appear 0.2s 0.45s both; }
+@keyframes appear { from { opacity: 0; } }
+.eraser-sweep { position: absolute; top: 4%; height: 78%; width: 110px; left: 0; background: #fff; border-right: 26px solid #aeb9c0; border-radius: 12px; opacity: 0; pointer-events: none; }
+.eraser-sweep.go { animation: sweep 0.33s ease-in-out; }
+@keyframes sweep { from { transform: translateX(-120px); opacity: 1; } to { transform: translateX(100vw); opacity: 1; } }
+.marks.wiping { animation: wiped 0.33s ease-in-out both; }
+@keyframes wiped { from { clip-path: inset(-20% 0 -20% -5%); } to { clip-path: inset(-20% 0 -20% 100%); } }
+
+/* shared pieces */
+.written { display: block; height: 1em; max-width: 100%; overflow: visible; }
+h1, h2 { font-size: inherit; }
+button, select, input { font: inherit; color: inherit; }
+button {
+  cursor: pointer;
+  background: #fff;
+  color: var(--ink);
+  border: 3px solid var(--ink);
+  border-radius: 22px 9px 19px 12px / 11px 20px 10px 22px;
+  padding: 0.5em 1em;
+  font-weight: 700;
+}
+button.main { background: var(--magnet); }
+button:hover { background: #e2eaed; }
+button.main:hover { background: var(--magnet); filter: brightness(1.08); }
+button:active { transform: translateY(2px); }
+:focus-visible { outline: 4px solid #fff; outline-offset: 3px; }
+dialog :focus-visible, .sign :focus-visible { outline-color: var(--blue); }
+kbd { font: inherit; font-weight: 800; margin-right: 0.6em; opacity: 0.55; }
+.choices { display: flex; flex-wrap: wrap; gap: 0.6em; }
+
+/* home */
+.home .tray, .home .site { opacity: 0; }
+.home #screen { height: 87vh; }
+#screen { pointer-events: none; display: grid; }
+#screen > * { pointer-events: auto; }
+.home #screen { grid-template-columns: 66.667vw 1fr; padding: 4vh 0; align-items: start; }
+.home #screen > section { padding: 0 3vw; }
+.intro { display: grid; gap: 1.5vh; justify-items: start; }
+.title { font-size: min(33vh, 19vw); margin-left: -0.05em; filter: drop-shadow(0.028em 0.034em 0 var(--ink)); }
+.event ~ h1 .title { font-size: min(23vh, 15vw); }
+.pitch { font-size: 1.75em; font-weight: 700; line-height: 1.2; max-width: 22em; }
+.how { max-width: 36em; font-weight: 600; }
+.intro .choices { margin-top: 1.5vh; }
+.event { font-weight: 700; font-size: 1.1em; }
+.today { padding-top: 4vh; }
+.today h2 { font-weight: 700; margin-bottom: 0.6em; }
+.scores { list-style: none; padding: 0; display: grid; gap: 0.55em; }
+.scores li { display: grid; grid-template-columns: 1.6em 1fr auto; align-items: center; }
+.place { opacity: 0.75; font-variant-numeric: tabular-nums; }
+.pts { font-weight: 700; font-variant-numeric: tabular-nums; font-size: 1.25em; }
+.who { font-size: 1.9em; }
+.empty { max-width: 18em; }
+.target { margin-top: 1.2em; font-weight: 700; }
+.staff-open { position: absolute; right: 14px; top: calc(100vh - 3.4em); border-width: 2px; padding: 0.25em 0.8em; font-size: 0.7em; background: transparent; color: var(--rail); border-color: #5a6771; }
+.staff-open:hover { background: #38424b; }
+
+/* match */
+.match #screen { align-items: end; justify-items: center; }
+.keys { padding-bottom: 0.3em; font-size: 0.75em; color: var(--rail); pointer-events: none !important; }
+
+/* all or nothing */
+.offer { background: #5a1fc4; }
+.offer #board { opacity: 0; }
+.offer #screen { place-items: center; place-content: center; gap: 4vh; padding: 5vh 6vw; text-align: center; }
+.offer .headline { font-size: min(24vh, 10.5vw); color: var(--magnet); margin: 0 auto; }
+.offer .stake { font-size: 1.5em; font-weight: 700; line-height: 1.35; max-width: 27em; }
+.offer .choices { justify-content: center; font-size: 1.25em; }
+.fuse { width: min(38em, 80vw); height: 0.7em; border-radius: 1em; background: #ffffff33; overflow: hidden; }
+.fuse i { display: block; height: 100%; background: var(--magnet); transform-origin: left; animation: fuse 7s linear both; }
+@keyframes fuse { to { transform: scaleX(0); } }
+
+/* result */
+.result #board { opacity: 0; }
+.result { background: var(--blue); }
+.result #screen { grid-template-columns: 1.6fr 1fr; overflow: auto; }
+.result #screen > * { padding: 5vh 4vw; align-content: center; }
+.sheet { display: grid; gap: 2.2vh; }
+.headline { font-size: min(13vh, 6.4vw); }
+.totals { display: flex; gap: 3em; }
+.big { font-size: 3em; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.read { max-width: 38em; }
+figure svg { display: block; width: 100%; max-width: 46em; }
+figure text { font-size: 17px; fill: #fff; }
+figcaption { font-size: 0.78em; }
+.key { display: inline-block; margin: 0 0.3em 0 0.6em; vertical-align: middle; }
+.key.you { width: 0.75em; height: 0.75em; border-radius: 50%; background: #fff; }
+.key.coach { width: 1.4em; height: 0.28em; border-radius: 1em; background: #8fa0ff; }
+.prize { color: var(--ink); background: var(--magnet); padding: 0.7em 1em; border-radius: 10px; font-weight: 700; justify-self: start; }
+.sign { display: grid; gap: 2vh; justify-items: start; background: var(--magnet); color: var(--ink); }
+.sign button.main { background: var(--ink); color: #fff; }
+.sign button.main:hover { background: #38424b; filter: none; }
+.sign > p:first-child { font-size: 1.25em; font-weight: 700; }
+.letters { display: flex; gap: 0.6em; }
+.slot { display: grid; justify-items: center; gap: 0.3em; }
+.slot output { display: grid; place-items: center; width: 4.2em; height: 5em; border-bottom: 7px solid #1d232940; }
+.slot.on output { border-color: var(--ink); }
+.slot output .written { height: 4.2em; }
+.slot button { border: 0; background: transparent; padding: 0.35em 1.2em; color: var(--ink); }
+.warn { font-weight: 800; min-height: 1.4em; }
+
+/* staff */
+dialog { margin: auto; border: 3px solid var(--ink); border-radius: 14px; padding: 1.4em; width: min(34em, 94vw); max-height: 92vh; background: #fff; color: var(--ink); font-size: 0.85em; }
+dialog::backdrop { background: #1d232966; }
+dialog form { display: grid; gap: 0.9em; }
+dialog h2 { font-size: 1.4em; }
+dialog label { display: grid; gap: 0.25em; }
+dialog label.check { display: flex; align-items: center; gap: 0.5em; }
+dialog input[type=color] { width: 3.4em; height: 2em; padding: 2px; }
+dialog input:not([type=checkbox]):not([type=color]), dialog select { padding: 0.4em 0.6em; border: 2px solid var(--rail-dark); border-radius: 8px; background: #fff; }
+dialog fieldset { border: 2px solid var(--rail); border-radius: 10px; padding: 0.8em; display: grid; gap: 0.7em; }
+dialog .row { display: flex; flex-wrap: wrap; gap: 0.5em; }
+
+/* the hosted demo cannot open windows or save files, so it does not offer to */
+[data-web] [data-do=wall], [data-web] [data-do=csv] { display: none; }
+[data-web] .staff-open { right: auto; left: 14px; }
+
+/* leaderboard window */
+.leaderboard { background: var(--red); }
+.leaderboard #board { display: none; }
+.wall .scores li:first-child { color: var(--magnet); }
+.wall { padding: 5vh 8vw; display: grid; gap: 4vh; align-content: start; }
+.wall-title { font-size: min(11vh, 7vw); }
+.wall .scores { grid-template-rows: repeat(5, auto); grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2.4vh 8vw; font-size: 1.5em; }
+.wall .scores li { min-height: 1.9em; }
+
+@media (max-aspect-ratio: 95/100) {
+  .home { background: var(--blue); }
+  .home #screen, .result #screen { grid-template-columns: 1fr; align-content: start; }
+  .home #screen { height: 100%; gap: 3vh; }
+  .home #screen > section { padding: 0 6vw; }
+  .title { font-size: 22vw; }
+  .headline { font-size: 11vw; }
+  .today { padding-top: 0; }
+  .home #board { display: none; }
+  .wall .scores { grid-template-rows: none; grid-auto-flow: row; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mate, .mate .mouth, .enemy, .eraser-sweep.go, .marks.wiping, .voice { animation: none !important; }
+  .voice { opacity: 0; }
+  .bubble { animation: none; }
+  .stroke { animation-duration: 1ms !important; animation-delay: 0ms !important; }
+}
+</style>
+</head>
+<body>
+<div id="board"></div>
+<main id="screen"></main>
+<dialog id="staff"></dialog>
+<script>
+(() => {
+'use strict';
+/** Small seeded generator (mulberry32) so any run can be replayed from its seed. */
+function makeRng(seed) {
+  let s = seed >>> 0;
+  const next = () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = s;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  return {
+    next,
+    range: (lo, hi) => lo + (hi - lo) * next(),
+    int: (n) => Math.floor(next() * n),
+    pick: (list) => list[Math.floor(next() * list.length)],
+  };
+}
+
+/**
+ * Echo, the fifth teammate. It studies the player and adapts: it learns when they usually decide and speaks just
+ * before, it plays more tricks on players who always believe it, and it works to win back players who ignore it.
+ * Idea by the entrant: a teammate with a will of its own, who can surprise you, get it wrong and learn from you.
+ */
+const ECHO_MATE = 4;
+const ECHO_SPEAKS = 0.8;
+const HELP_ACCURACY = 0.92;
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+/** What Echo has noticed so far. `log` holds { answer, correct, echo } per round, oldest first. */
+function study(log) {
+  const answered = log.filter((l) => l.answer);
+  const heard = log.filter((l) => l.echo && l.answer && l.echo.at < l.answer.at);
+  const followed = heard.filter((l) => l.answer.site === l.echo.site).length;
+  const picks = [0, 0, 0];
+  for (const l of answered) picks[l.answer.site]++;
+  const top = Math.max(...picks);
+  const lastTwo = log.slice(-2);
+  return {
+    heard: heard.length,
+    followed,
+    // Starts at "half the time" and moves as evidence arrives, so one round never decides it.
+    trust: (followed + 1) / (heard.length + 2),
+    favourite: answered.length >= 3 && top / answered.length >= 0.5 ? picks.indexOf(top) : null,
+    timing: answered.length ? answered.reduce((s, l) => s + l.answer.at, 0) / answered.length : 2800,
+    struggling: lastTwo.length === 2 && lastTwo.every((l) => !l.correct),
+    told: log.filter((l) => l.echo).length,
+    truths: log.filter((l) => l.echo && l.echo.site === l.target).length,
+  };
+}
+
+/** How likely Echo is to help, trick or simply panic this round. */
+function mood(seen, rng) {
+  const whim = rng.range(-0.1, 0.1);
+  const panic = 0.14;
+  let trick = clamp(0.12 + 0.75 * (seen.trust - 0.4) + whim, 0.05, 0.52);
+  if (seen.struggling) trick *= 0.3; // it teases, but it does not kick you when you are down
+  return { help: 1 - panic - trick, trick, panic };
+}
+
+/** Chance that Echo names each site if the enemy is really at `target`. */
+function voice(target, m, favourite) {
+  return [0, 1, 2].map((site) => {
+    const help = site === target ? HELP_ACCURACY : (1 - HELP_ACCURACY) / 2;
+    let trick = site === target ? 0 : 0.5;
+    if (site !== target && favourite !== null && favourite !== target) trick = site === favourite ? 0.75 : 0.25;
+    return m.help * help + m.trick * trick + m.panic / 3;
+  });
+}
+
+const draw = (chances, rng) => {
+  let r = rng.next();
+  for (let i = 0; i < chances.length; i++) if ((r -= chances[i]) < 0) return i;
+  return chances.length - 1;
+};
+
+/** Returns the round with Echo's callout mixed in. `like[t]` lets the coach weigh it like any other evidence. */
+function withEcho(round, log, rng, { length, always = false }) {
+  const seen = study(log);
+  const m = mood(seen, rng);
+  const speaks = rng.next() < ECHO_SPEAKS;
+  const at = Math.round(clamp(seen.timing - rng.range(250, 900), 600, length * 0.7));
+  const line = rng.int(4);
+  const chances = [0, 1, 2].map((t) => voice(t, m, seen.favourite));
+  const site = draw(chances[round.target], rng);
+  if (!speaks && !always) return { ...round, echo: null };
+  const call = { at, site, kind: 'echo', mate: ECHO_MATE, line, like: chances.map((c) => c[site]) };
+  return { ...round, echo: call, calls: [...round.calls, call].sort((a, b) => a.at - b.at) };
+}
+
+const echoRng = (seed) => (seed ^ 0x5bd1e995) >>> 0;
+
+
+
+
+const SITES = 3;
+const ROUNDS = 12;
+const ROUND_MS = 6000;
+const FIRST_FAKE_ROUND = 3; // zero-based: round 4 on screen
+const FAKE_CHANCE = 0.5;
+const SWITCH_FROM = 1600;
+const SWITCH_TO = 2900;
+
+/**
+ * How often each kind of callout names the site the enemy is at right now.
+ * With three sites, a coin-flip callout would be right 33% of the time.
+ */
+const KINDS = {
+  guess: { accuracy: 0.42 },
+  hear: { accuracy: 0.62 },
+  see: { accuracy: 0.9 },
+};
+
+const otherSite = (site, rng) => (site + 1 + rng.int(SITES - 1)) % SITES;
+
+function pickKind(at, rng) {
+  // Nobody has eyes on the enemy in the first second; better information arrives later.
+  const see = at < 1000 ? 0 : 0.14 + 0.36 * (at / ROUND_MS);
+  const hear = at < 1000 ? 0.3 : 0.4;
+  const r = rng.next();
+  return r < see ? 'see' : r < see + hear ? 'hear' : 'guess';
+}
+
+/** One round: where the enemy really goes, and what five teammates say about it. */
+function makeRound(index, rng) {
+  const target = rng.int(SITES);
+  const canFake = index >= FIRST_FAKE_ROUND;
+  const fake = canFake && rng.next() < FAKE_CHANCE;
+  const decoy = fake ? otherSite(target, rng) : null;
+  const switchAt = fake ? rng.range(SWITCH_FROM, SWITCH_TO) : null;
+
+  const calls = [];
+  let at = rng.range(300, 520);
+  let lastMate = -1;
+  while (at < ROUND_MS - 350) {
+    const kind = pickKind(at, rng);
+    const apparent = fake && at < switchAt ? decoy : target;
+    const site = rng.next() < KINDS[kind].accuracy ? apparent : otherSite(apparent, rng);
+    let mate = rng.int(4); // the fifth seat belongs to Echo
+    if (mate === lastMate) mate = (mate + 1) % 4;
+    lastMate = mate;
+    calls.push({ at: Math.round(at), site, kind, mate, line: rng.int(4) });
+    at += rng.range(430, 760);
+  }
+  return { index, target, canFake, fake, decoy, switchAt, calls };
+}
+
+const FINALE_MS = 3800;
+
+/** The all-or-nothing round: short, loud and unclear, so it stays a real gamble even for a good reader. */
+function makeFinale(rng) {
+  const target = rng.int(SITES);
+  const calls = [];
+  let at = rng.range(200, 380);
+  let mate = rng.int(4);
+  while (at < FINALE_MS - 300) {
+    const r = rng.next();
+    const kind = r < 0.3 ? 'hear' : 'guess'; // nobody sees anything in the last stand
+    const site = rng.next() < KINDS[kind].accuracy ? target : otherSite(target, rng);
+    calls.push({ at: Math.round(at), site, kind, mate, line: rng.int(4) });
+    mate = (mate + 1 + rng.int(3)) % 4;
+    at += rng.range(420, 680);
+  }
+  return { index: ROUNDS, target, canFake: false, fake: false, decoy: null, switchAt: null, calls, finale: true };
+}
+
+/** Win and your score grows by half; miss and it is gone. */
+const FINALE_GAIN = 1.5;
+
+function makeMatch(seed) {
+  const rng = makeRng(seed);
+  const rounds = Array.from({ length: ROUNDS }, (_, i) => makeRound(i, rng));
+  return { seed, rounds, finale: makeFinale(rng) };
+}
+
+const likelihood = (call, apparent, target) => {
+  if (call.like) return call.like[target];
+  const { accuracy } = KINDS[call.kind];
+  return call.site === apparent ? accuracy : (1 - accuracy) / (SITES - 1);
+};
+
+const SWITCH_STEPS = 17;
+
+/**
+ * Exact Bayesian read of everything heard up to `now`.
+ * It knows the rules of the game (fakes exist, when they can switch), never the answer.
+ * @returns {number[]} one probability per site, adding up to 1
+ */
+function certainty(round, now) {
+  const heard = round.calls.filter((c) => c.at <= now);
+  const pFake = round.canFake ? FAKE_CHANCE : 0;
+  const weight = [0, 0, 0];
+  for (let t = 0; t < SITES; t++) {
+    weight[t] += (1 - pFake) * heard.reduce((p, c) => p * likelihood(c, t, t), 1);
+    if (!pFake) continue;
+    for (let d = 0; d < SITES; d++) {
+      if (d === t) continue;
+      for (let k = 0; k < SWITCH_STEPS; k++) {
+        const sw = SWITCH_FROM + ((k + 0.5) / SWITCH_STEPS) * (SWITCH_TO - SWITCH_FROM);
+        const p = heard.reduce((acc, c) => acc * likelihood(c, c.at < sw ? d : t, t), 1);
+        weight[t] += (pFake / (SITES - 1) / SWITCH_STEPS) * p;
+      }
+    }
+  }
+  const total = weight[0] + weight[1] + weight[2];
+  return weight.map((w) => w / total);
+}
+
+const POINTS_MAX = 1000;
+const POINTS_MIN = 400;
+const STREAK_BONUS = 50;
+const STREAK_CAP = 5;
+
+/** Value of a correct call made `at` ms into the round. */
+function pointsAt(at) {
+  const t = Math.min(1, Math.max(0, at / ROUND_MS));
+  return Math.round((POINTS_MAX - (POINTS_MAX - POINTS_MIN) * t) / 10) * 10;
+}
+
+/** `answer` is { site, at } or null when the player froze. */
+function scoreRound(round, answer, streak) {
+  const correct = !!answer && answer.site === round.target;
+  if (!correct) return { correct, points: 0, bonus: 0, streak: 0 };
+  const bonus = Math.min(streak, STREAK_CAP) * STREAK_BONUS;
+  return { correct, points: pointsAt(answer.at), bonus, streak: streak + 1 };
+}
+
+/** Certainty the coach waits for. Tuned by tools/calibrate.js, not by hand. */
+const COACH_THRESHOLD = { plain: 0.77, fake: 0.79 };
+
+function coachAnswer(round, threshold = round.canFake ? COACH_THRESHOLD.fake : COACH_THRESHOLD.plain) {
+  for (const call of round.calls) {
+    const p = certainty(round, call.at);
+    const best = p.indexOf(Math.max(...p));
+    if (p[best] >= threshold) return { site: best, at: call.at, certainty: p[best] };
+  }
+  const at = ROUND_MS - 100;
+  const p = certainty(round, at);
+  const site = p.indexOf(Math.max(...p));
+  return { site, at, certainty: p[site] };
+}
+
+function playMatch(match, strategy) {
+  let streak = 0;
+  let score = 0;
+  let hits = 0;
+  const log = [];
+  const rng = makeRng(echoRng(match.seed));
+  for (const base of match.rounds) {
+    const round = withEcho(base, log, rng, { length: ROUND_MS });
+    const answer = strategy(round);
+    const result = scoreRound(round, answer, streak);
+    streak = result.streak;
+    score += result.points + result.bonus;
+    hits += result.correct ? 1 : 0;
+    log.push({ answer, echo: round.echo, target: round.target, ...result });
+  }
+  return { score, hits, log };
+}
+
+
+
+
+
+/** Time to read the card before a round: long for the first one and when fakes are introduced. */
+const leadFor = (index) => (index === 0 ? 2600 : index === FIRST_FAKE_ROUND ? 2800 : 750);
+const REVEAL_MS = 1500;
+const OFFER_MS = 7000;
+const FINALE_LEAD_MS = 2000;
+const FINALE_REVEAL_MS = 2600;
+const NUDGE_MS = 4300; // still no call by now: Echo loses patience
+const RISK_FLOOR = 1000; // below this there is nothing worth risking
+const REACH = 2500; // further behind than this, one round should not decide a duel
+const COACH_REACTION = 380;
+
+/**
+ * @typedef {{ site: number, at: number }} Answer
+ * @typedef {{ kind: 'human' | 'coach' | 'ghost', answers?: (Answer | null)[], score: number, streak: number, hits: number, answer: Answer | null, log: object[], gamble?: object }} Player
+ */
+
+/**
+ * Runs one match with no DOM and no timers: feed it elapsed time and calls, read events back.
+ * players: [{ kind: 'human' } | { kind: 'coach' } | { kind: 'ghost', answers }]
+ * scoreToBeat: in a solo match, finishing under it opens the all-or-nothing round. 0 turns it off.
+ */
+function createMatch({ seed, players, scoreToBeat = 0, gamble = true }) {
+  const match = makeMatch(seed);
+  const echo = makeRng(echoRng(seed));
+  const state = {
+    seed,
+    match,
+    phase: 'lead',
+    index: 0,
+    clock: 0,
+    shown: 0,
+    nudged: false,
+    finale: null,
+    gambler: null,
+    done: false,
+    /** @type {Player[]} */
+    players: players.map((p) => ({ ...p, score: 0, streak: 0, hits: 0, answer: null, log: [] })),
+  };
+  let events = [];
+  const emit = (type, data = {}) => events.push({ type, ...data });
+  const round = () => state.finale ?? match.rounds[state.index];
+  const length = () => (state.finale ? FINALE_MS : ROUND_MS);
+
+  /** Echo studies one person: the only human, or whoever is ahead in a duel. */
+  const student = () => state.players.filter((p) => p.kind === 'human').reduce((a, b) => (!a || b.score > a.score ? b : a), null) ?? state.players[0];
+  const open = () => {
+    match.rounds[state.index] = withEcho(match.rounds[state.index], student().log, echo, { length: ROUND_MS });
+    state.nudged = false;
+    emit('round', { round: round() });
+  };
+
+  const planned = (p) => {
+    if (p.kind === 'coach') {
+      const a = coachAnswer(round());
+      return { site: a.site, at: Math.min(ROUND_MS - 20, a.at + COACH_REACTION) };
+    }
+    return p.kind === 'ghost' ? p.answers[state.index] ?? null : null;
+  };
+
+  function settle() {
+    const r = round();
+    state.players.forEach((p, i) => {
+      const result = scoreRound(r, p.answer, p.streak);
+      p.streak = result.streak;
+      p.score += result.points + result.bonus;
+      p.hits += result.correct ? 1 : 0;
+      const sure = p.answer ? certainty(r, p.answer.at)[p.answer.site] : null;
+      p.log.push({ answer: p.answer, sure, target: r.target, fake: r.fake, echo: r.echo, ...result });
+      emit('result', { player: i, ...result, answer: p.answer });
+    });
+    state.phase = 'reveal';
+    state.clock = 0;
+    emit('reveal', { round: r });
+  }
+
+  /** Who may stake everything: a human who is about to lose and still has something to lose. */
+  function lastChance() {
+    if (!gamble) return null;
+    const [a, b] = state.players;
+    if (!b) return a.kind === 'human' && scoreToBeat > 0 && a.score < scoreToBeat && a.score >= RISK_FLOOR ? 0 : null;
+    const behind = a.score < b.score ? 0 : 1;
+    const gap = Math.abs(a.score - b.score);
+    const p = state.players[behind];
+    return p.kind === 'human' && gap > 0 && gap <= REACH && p.score >= RISK_FLOOR ? behind : null;
+  }
+
+  function finish() {
+    state.done = true;
+    state.phase = 'over';
+    emit('over', { players: state.players });
+  }
+
+  /** Answer to the offer. Saying no keeps the score as it is. */
+  function decide(playerIndex, yes) {
+    if (state.phase !== 'offer' || playerIndex !== state.gambler) return false;
+    if (!yes) {
+      finish();
+      return true;
+    }
+    state.finale = withEcho(match.finale, state.players[playerIndex].log, echo, { length: FINALE_MS, always: true });
+    state.players.forEach((p) => (p.answer = null));
+    state.phase = 'lead';
+    state.clock = 0;
+    state.nudged = true;
+    emit('finale', { round: state.finale, player: playerIndex });
+    return true;
+  }
+
+  function settleFinale() {
+    const p = state.players[state.gambler];
+    const rival = state.players[1 - state.gambler];
+    const before = p.score;
+    const correct = !!p.answer && p.answer.site === state.finale.target;
+    if (!correct) p.score = 0;
+    else p.score = rival ? rival.score + 10 : Math.round((before * FINALE_GAIN) / 10) * 10;
+    p.gamble = { correct, before, after: p.score };
+    state.phase = 'reveal';
+    state.clock = 0;
+    emit('gambled', { player: state.gambler, round: state.finale, answer: p.answer, ...p.gamble });
+  }
+
+  function call(playerIndex, site) {
+    const p = state.players[playerIndex];
+    if (state.phase !== 'live' || !p || p.kind !== 'human' || p.answer) return false;
+    if (state.finale && playerIndex !== state.gambler) return false;
+    p.answer = { site, at: Math.round(state.clock) };
+    emit('called', { player: playerIndex, site, at: p.answer.at });
+    if (state.finale) settleFinale();
+    else if (state.players.every((q) => q.kind !== 'human' || q.answer)) {
+      // Rivals driven by the machine still get the call they had planned.
+      for (const q of state.players) if (q.kind !== 'human' && !q.answer) q.answer = planned(q);
+      settle();
+    }
+    return true;
+  }
+
+  function tick(dt) {
+    if (state.done) return;
+    state.clock += Math.max(0, Math.min(dt, 100)); // a stalled tab pauses the round instead of eating it
+    if (state.phase === 'offer') {
+      if (state.clock >= OFFER_MS) finish();
+      return;
+    }
+    if (state.phase === 'lead' && state.clock >= (state.finale ? FINALE_LEAD_MS : leadFor(state.index))) {
+      state.phase = 'live';
+      state.clock = 0;
+      state.shown = 0;
+      emit('live', { round: round() });
+    }
+    if (state.phase === 'live') {
+      const r = round();
+      while (state.shown < r.calls.length && r.calls[state.shown].at <= state.clock) {
+        emit('callout', { call: r.calls[state.shown], order: state.shown });
+        state.shown++;
+      }
+      if (!state.finale) {
+        state.players.forEach((p, i) => {
+          if (p.kind === 'human' || p.answer) return;
+          const plan = planned(p);
+          if (plan && plan.at <= state.clock) {
+            p.answer = plan;
+            emit('called', { player: i, site: plan.site, at: plan.at });
+          }
+        });
+      }
+      if (!state.nudged && state.clock >= NUDGE_MS) {
+        state.nudged = true;
+        emit('nudge');
+      }
+      if (state.clock >= length()) state.finale ? settleFinale() : settle();
+    } else if (state.phase === 'reveal' && state.clock >= (state.finale ? FINALE_REVEAL_MS : REVEAL_MS)) {
+      state.clock = 0;
+      if (state.finale) finish();
+      else if (state.index + 1 < match.rounds.length) {
+        state.index++;
+        state.phase = 'lead';
+        state.players.forEach((p) => (p.answer = null));
+        open();
+      } else {
+        state.gambler = lastChance();
+        if (state.gambler === null) finish();
+        else {
+          state.phase = 'offer';
+          emit('offer', { player: state.gambler });
+        }
+      }
+    }
+  }
+
+  open();
+  return {
+    state,
+    tick,
+    call,
+    decide,
+    length,
+    worth: () => (state.phase === 'live' ? pointsAt(state.clock) : pointsAt(0)),
+    drain: () => {
+      const out = events;
+      events = [];
+      return out;
+    },
+  };
+}
+
+/** What Echo says about the round that just ended, or null when it keeps quiet. */
+function reaction(entry, streak) {
+  if (!entry.correct && entry.answer && entry.echo && entry.echo.site === entry.target && entry.echo.at < entry.answer.at) return 'told';
+  if (!entry.answer) return 'wake';
+  if (!entry.correct) return 'why';
+  return streak >= 3 ? 'go' : null;
+}
+
+/** Reads a finished log and says what kind of shotcaller played it. */
+function profile(log) {
+  const calls = log.filter((l) => l.answer);
+  const echo = study(log);
+  if (calls.length < log.length * 0.6) return { style: 'frozen', sure: null, echo };
+  const sure = calls.reduce((s, l) => s + l.sure, 0) / calls.length;
+  const at = calls.reduce((s, l) => s + l.answer.at, 0) / calls.length;
+  const hits = calls.filter((l) => l.correct).length / log.length;
+  const faked = log.filter((l) => l.fake);
+  const read = faked.filter((l) => l.correct).length;
+  let style = 'steady';
+  if (sure < 0.62 || at < 1700) style = 'gambler';
+  else if (at > 4700) style = 'waiter';
+  else if (hits >= 0.8) style = 'natural';
+  return { style, sure, at, hits, faked: faked.length, read, echo };
+}
+
+/**
+ * Marker lettering drawn as strokes, so the game needs no font files and works offline.
+ * Each glyph: [advance width, SVG path] on a grid 6 units tall, baseline at y = 6.
+ */
+const RING = 'M2.1 0C-.7 0-.7 6 2.1 6C4.9 6 4.9 0 2.1 0';
+const BOWL = 'M0 6V0H2.2C4.4 0 4.4 3.2 2.2 3.2H0';
+const GLYPHS = {
+  A: [4, 'M0 6L2 0L4 6M.8 3.9H3.2'],
+  B: [3.9, 'M0 0V6M0 0H2C3.9 0 3.9 2.8 2 2.8H0M2 2.8C4.4 2.8 4.4 6 2 6H0'],
+  C: [3.9, 'M3.9 1C2.9-.4 0-.4 0 3C0 6.4 2.9 6.4 3.9 5'],
+  D: [4, 'M0 0V6M0 0H1.5C4.9 0 4.9 6 1.5 6H0'],
+  E: [3.4, 'M3.4 0H0V6H3.4M0 2.9H2.8'],
+  F: [3.3, 'M3.4 0H0V6M0 2.9H2.8'],
+  G: [4.1, 'M3.9 1C2.9-.4 0-.4 0 3C0 6.5 4.1 6.6 4.1 3.4H2.4'],
+  H: [3.8, 'M0 0V6M3.8 0V6M0 3H3.8'],
+  I: [0.2, 'M.1 0V6'],
+  J: [3, 'M3 0V4.4C3 6.5 0 6.5 0 4.6'],
+  K: [3.8, 'M0 0V6M3.6 0L0 3.5M1.2 2.5L3.8 6'],
+  L: [3.2, 'M0 0V6H3.2'],
+  M: [4.8, 'M0 6V0L2.4 3.8L4.8 0V6'],
+  N: [3.9, 'M0 6V0L3.9 6V0'],
+  O: [4.2, RING],
+  P: [3.8, BOWL],
+  Q: [4.3, RING + 'M2.6 4.4L4.3 6.5'],
+  R: [3.9, BOWL + 'M1.7 3.2L3.9 6'],
+  S: [3.8, 'M3.7.8C2.8-.4.2-.3.2 1.5C.2 3.3 3.8 2.6 3.8 4.5C3.8 6.4.8 6.4 0 5'],
+  T: [4, 'M0 0H4M2 0V6'],
+  U: [3.9, 'M0 0V4C0 6.7 3.9 6.7 3.9 4V0'],
+  V: [4, 'M0 0L2 6L4 0'],
+  W: [5.4, 'M0 0L1.3 6L2.7 1.6L4.1 6L5.4 0'],
+  X: [3.8, 'M0 0L3.8 6M3.8 0L0 6'],
+  Y: [3.8, 'M0 0L1.9 3L3.8 0M1.9 3V6'],
+  Z: [3.8, 'M0 0H3.8L0 6H3.8'],
+  0: [3.8, 'M1.9 0C-.6 0-.6 6 1.9 6C4.4 6 4.4 0 1.9 0'],
+  1: [1.5, 'M0 1.2L1.4 0V6'],
+  2: [3.8, 'M.1 1.4C.4-.5 3.7-.5 3.6 1.7C3.5 3.2 1 4.4 0 6H3.8'],
+  3: [3.8, 'M.2.7C1-.4 3.5-.3 3.5 1.4C3.5 2.8 2 2.8 1.4 2.8C2.2 2.8 3.8 3 3.8 4.4C3.8 6.4.8 6.4 0 5.1'],
+  4: [4, 'M2.8 6V0L0 4.2H4'],
+  5: [3.8, 'M3.5 0H.5L.3 2.6C1.4 1.9 3.8 2 3.8 4C3.8 6.4.9 6.5 0 5.1'],
+  6: [3.8, 'M3.3.2C1.2.4 0 2.2 0 4C0 6.7 3.8 6.6 3.8 4.2C3.8 2 .6 2 .1 4'],
+  7: [3.8, 'M0 0H3.8L1.4 6'],
+  8: [3.8, 'M1.9 2.8C-.3 2.6-.1 0 1.9 0C3.9 0 4.1 2.6 1.9 2.8C-.7 3.1-.6 6 1.9 6C4.4 6 4.5 3.1 1.9 2.8'],
+  9: [3.8, 'M.5 5.8C2.6 5.6 3.8 3.8 3.8 2C3.8-.7 0-.6 0 1.8C0 4 3.2 4 3.7 2'],
+  '!': [0.2, 'M.1 0V4M.1 5.8V6'],
+  '¡': [0.2, 'M.1 0V.2M.1 2V6'],
+  '?': [3.3, 'M0 1.2C.3-.5 3.4-.4 3.3 1.5C3.2 2.8 1.7 2.8 1.7 4.2M1.7 5.8V6'],
+  '¿': [3.3, 'M3.3 4.8C3 6.5-.1 6.4 0 4.5C.1 3.2 1.6 3.2 1.6 1.8M1.6 0V.2'],
+  '.': [0.2, 'M.1 5.8V6'],
+  ',': [0.5, 'M.4 5.6L0 6.8'],
+  "'": [0.3, 'M.2 0L.1 1.4'],
+  ':': [0.2, 'M.1 2V2.2M.1 5V5.2'],
+  '-': [2.2, 'M0 3.2H2.2'],
+  '+': [3, 'M0 3.3H3M1.5 1.8V4.8'],
+  '/': [2.6, 'M0 6L2.6 0'],
+  '%': [4.2, 'M0 6L4.2 0M.9 0C-.3 0-.3 2 .9 2C2.1 2 2.1 0 .9 0M3.3 4C2.1 4 2.1 6 3.3 6C4.5 6 4.5 4 3.3 4'],
+  ' ': [1.9, ''],
+};
+const ACCENT = { Á: 'A', É: 'E', Í: 'I', Ó: 'O', Ú: 'U' };
+for (const [c, base] of Object.entries(ACCENT)) {
+  const [w, d] = GLYPHS[base];
+  GLYPHS[c] = [w, `${d}M${(w / 2 - 0.4).toFixed(2)}-1L${(w / 2 + 0.6).toFixed(2)}-2`];
+}
+GLYPHS['Ñ'] = [3.9, GLYPHS.N[1] + 'M.8-1.1C1.4-2.1 2.4-.5 3.1-1.5'];
+
+const GAP = 1.35;
+const canWrite = (text) => [...text.toUpperCase()].every((c) => GLYPHS[c]);
+
+function inkWidth(text, size) {
+  const chars = [...text.toUpperCase()];
+  const units = chars.reduce((w, c) => w + (GLYPHS[c] ?? GLYPHS[' '])[0] + GAP, -GAP);
+  return (Math.max(0, units) * size) / 6;
+}
+
+/** Same letter, same spot, same wobble: handwriting that does not shimmer between frames. */
+const wobble = (i, code) => (((i * 73 + code * 31) % 17) / 16 - 0.5) * 2;
+
+/**
+ * Returns SVG markup. size = cap height; anchor = start | middle | end.
+ * With `draw`, letters are written one after another.
+ */
+function ink(text, { x = 0, y = 0, size = 40, color = 'currentColor', weight = 0.16, anchor = 'start', draw = 0, delay = 0, cls = '' } = {}) {
+  const chars = [...text.toUpperCase()];
+  const k = size / 6;
+  let cx = x - (anchor === 'middle' ? inkWidth(text, size) / 2 : anchor === 'end' ? inkWidth(text, size) : 0);
+  const step = draw && chars.length ? draw / chars.length : 0;
+  const letters = chars.map((c, i) => {
+    const [w, d] = GLYPHS[c] ?? GLYPHS[' '];
+    const j = wobble(i, c.codePointAt(0));
+    const place = `translate(${cx.toFixed(1)} ${(y + j * size * 0.018).toFixed(1)}) rotate(${(j * 2.2).toFixed(2)}) scale(${k.toFixed(3)})`;
+    cx += (w + GAP) * k;
+    if (!d) return '';
+    const anim = draw ? ` class="stroke" pathLength="1" style="animation-delay:${Math.round(delay + i * step)}ms;animation-duration:${Math.round(Math.max(90, step * 1.8))}ms"` : '';
+    return `<path transform="${place}" d="${d}"${anim}/>`;
+  });
+  return `<g class="ink ${cls}" fill="none" stroke="${color}" stroke-width="${(weight * 6).toFixed(2)}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${letters.join('')}</g>`;
+}
+
+const SITE_NAMES = ['A', 'B', 'C'];
+
+/** Echo's lines are the entrant's own: what they and their friends really shout. English is a translation. */
+const WORDS = {
+  en: {
+    echo: ["IT'S {S}, TRUST ME!", '{S}, FOR SURE!', 'LISTEN TO ME: {S}!', "I SWEAR IT'S {S}!"],
+    says: { why: 'NOOO, WHY DID YOU DO THAT?!', go: "LET'S GO, LET'S GO, LET'S GO!", told: 'I TOLD YOU, I KNEW THIS WOULD HAPPEN!', wake: "DON'T FALL ASLEEP, REACT!" },
+    echoName: 'ECHO',
+    echoIntro: 'Echo, in blue, learns from you. Sometimes it helps. Sometimes it plays you.',
+    echoRead: 'Echo learned that you call at about {A} seconds. It told you the truth {R} times out of {T}, and you believed it {F} times.',
+    allIn: 'ALL OR NOTHING?',
+    allInSolo: 'You are behind the score to beat: {N}. One last call. Get it right and your {B} points become {W}. Get it wrong and they are gone.',
+    allInDuel: '{P}, you are losing. One last call. Get it right and you take the lead. Get it wrong and you lose everything.',
+    allInYes: 'Risk it all',
+    allInNo: 'Keep my score',
+    allInCard: 'ALL OR NOTHING',
+    allInHow: 'One call. Nobody has seen a thing.',
+    comeback: 'WHAT A COMEBACK',
+    ruined: 'ALL GONE',
+    gambleWon: 'You risked everything and won: from {B} to {W}.',
+    gambleLost: 'You risked {B} points and lost them all.',
+    see: ['I SEE THEM, {S}!', 'THREE ON {S}!', 'EYES ON {S}!', "THEY'RE {S}!"],
+    hear: ['STEPS {S}', 'NOISE {S}', 'HEARD {S}', 'SOUNDS {S}'],
+    guess: ['{S}, MAYBE?', 'FEELS {S}?', '{S}, I GUESS?', 'COULD BE {S}?'],
+    pitch: 'Your team is shouting. Where is the enemy going?',
+    how: 'Pick A, B or C. Call it early for more points. Call it wrong and you get nothing.',
+    solo: 'Play solo',
+    duel: 'Duel a friend',
+    coach: 'Beat the coach',
+    pro: 'Beat {N}',
+    ready: 'GET READY',
+    round: 'ROUND {N}',
+    last: 'LAST ROUND',
+    fakes: 'NOW THEY CAN FAKE',
+    fakesHow: 'Early callouts may be bait. Fresh ones are worth more.',
+    faked: 'FAKED!',
+    nailed: 'GOOD CALL',
+    streak: 'STREAK +{N}',
+    wrong: 'WRONG SITE',
+    froze: 'TOO LATE',
+    keysSolo: 'Click a site, or press 1, 2, 3',
+    keysDuel: 'Left player: A, S, D. Right player: J, K, L.',
+    you: 'You',
+    left: 'Left',
+    right: 'Right',
+    coachName: 'Coach',
+    hits: '{N} of {T} right',
+    styles: {
+      gambler: ['GAMBLER', 'You call before the picture is clear.'],
+      waiter: ['OVERTHINKER', 'You were already sure. Say it sooner.'],
+      steady: ['STEADY HAND', 'You wait for a reason, then you commit.'],
+      natural: ['NATURAL CALLER', 'You hear five voices and pick the right one.'],
+      frozen: ['STUNNED', 'A late call is worth nothing. Trust your read.'],
+    },
+    sure: 'On average the evidence was {P}% behind you when you called. The coach waits for about 78%.',
+    fakesRead: 'You read {R} of {F} fakes.',
+    chart: 'When you called each round, compared with the coach',
+    chartYou: 'You',
+    chartCoach: 'Coach',
+    wonDuel: '{N} WINS',
+    tie: 'DEAD EVEN',
+    beat: 'YOU BEAT {N}',
+    lost: '{N} WINS THIS ONE',
+    prize: 'Prize score reached. Show this screen to the staff.',
+    initials: 'You are number {R} today. Sign the board.',
+    sign: 'Sign the board',
+    blocked: 'Pick different letters.',
+    again: 'Play again',
+    next: 'Next player',
+    board: 'Best calls today',
+    empty: 'Nobody has signed the board yet today. Be the first.',
+    toBeat: 'Score to win a prize: {N}',
+    staff: 'Staff settings',
+    event: 'Event name shown to players',
+    magnet: 'Main colour',
+    recordPro: 'Record a run to beat',
+    proName: 'Name shown to players',
+    startRecording: 'Start recording',
+    removePro: 'Remove {N}',
+    target: 'Prize score (0 for none)',
+    language: 'Language',
+    sound: 'Sound',
+    openBoard: 'Open leaderboard window',
+    exportCsv: 'Export all scores',
+    clear: "Clear today's board",
+    clearSure: 'Click again to clear {N} scores',
+    close: 'Close',
+    points: 'points',
+    staffButton: 'Staff',
+    recording: 'Recording {N}',
+    recorded: '{N} IS ON THE BOARD',
+  },
+  es: {
+    echo: ['¡ES {S}, CONFÍA!', '¡{S}, SEGURO!', '¡HAZME CASO: {S}!', '¡TE JURO QUE {S}!'],
+    says: { why: '¡NOOO, ¿POR QUÉ HICISTE ESO?!', go: '¡VAMOS, VAMOS, VAMOS!', told: '¡TE LO DIJE, SABÍA QUE IBA A PASAR!', wake: '¡NO TE DUERMAS, REACCIONA!' },
+    echoName: 'ECO',
+    echoIntro: 'Eco, en azul, aprende de ti. A veces te ayuda. A veces te la juega.',
+    echoRead: 'Eco aprendió que decides hacia los {A} segundos. Te dijo la verdad {R} de {T} veces y le hiciste caso {F}.',
+    allIn: '¿TODO O NADA?',
+    allInSolo: 'Estás por debajo de la marca a batir: {N}. Una última decisión. Si aciertas, tus {B} puntos pasan a {W}. Si fallas, los pierdes todos.',
+    allInDuel: '{P}: vas perdiendo. Una última decisión. Si aciertas, te pones por delante. Si fallas, lo pierdes todo.',
+    allInYes: 'Me lo juego todo',
+    allInNo: 'Me planto',
+    allInCard: 'TODO O NADA',
+    allInHow: 'Una sola decisión. Nadie ha visto nada.',
+    comeback: '¡QUÉ REMONTADA!',
+    ruined: 'LO PERDISTE TODO',
+    gambleWon: 'Te lo jugaste todo y ganaste: de {B} a {W}.',
+    gambleLost: 'Te jugaste {B} puntos y los perdiste todos.',
+    see: ['¡LOS VEO, {S}!', '¡TRES EN {S}!', '¡ESTÁN EN {S}!', '¡VAN A {S}!'],
+    hear: ['PASOS EN {S}', 'RUIDO EN {S}', 'OIGO ALGO, {S}', 'SUENAN EN {S}'],
+    guess: ['¿{S}, QUIZÁ?', '¿SERÁ {S}?', '¿TAL VEZ {S}?', '¿PUEDE SER {S}?'],
+    pitch: 'Tu equipo grita. ¿A dónde va el enemigo?',
+    how: 'Elige A, B o C. Decide pronto y ganas más puntos. Si fallas, no ganas nada.',
+    solo: 'Jugar solo',
+    duel: 'Retar a un amigo',
+    coach: 'Ganar al entrenador',
+    pro: 'Ganar a {N}',
+    ready: 'PREPÁRATE',
+    round: 'RONDA {N}',
+    last: 'ÚLTIMA RONDA',
+    fakes: 'AHORA PUEDEN ENGAÑAR',
+    fakesHow: 'Los primeros avisos pueden ser un cebo. Los recientes valen más.',
+    faked: '¡ERA UN ENGAÑO!',
+    nailed: 'BIEN VISTO',
+    streak: 'RACHA +{N}',
+    wrong: 'ERA OTRO SITIO',
+    froze: 'DEMASIADO TARDE',
+    keysSolo: 'Haz clic en un sitio o pulsa 1, 2, 3',
+    keysDuel: 'Izquierda: A, S, D. Derecha: J, K, L.',
+    you: 'Tú',
+    left: 'Izquierda',
+    right: 'Derecha',
+    coachName: 'Entrenador',
+    hits: '{N} de {T} aciertos',
+    styles: {
+      gambler: ['TEMERARIO', 'Decides antes de ver clara la jugada.'],
+      waiter: ['INDECISO', 'Ya lo sabías. Dilo antes.'],
+      steady: ['PULSO FIRME', 'Esperas un motivo y entonces decides.'],
+      natural: ['LÍDER NATO', 'Oyes cinco voces y eliges la buena.'],
+      frozen: ['PASMADO', 'Decidir tarde no vale nada. Fíate de tu lectura.'],
+    },
+    sure: 'De media, los avisos te daban un {P}% de certeza al decidir. El entrenador espera a un 78%.',
+    fakesRead: 'Descubriste {R} de {F} engaños.',
+    chart: 'Cuándo decidiste en cada ronda, comparado con el entrenador',
+    chartYou: 'Tú',
+    chartCoach: 'Entrenador',
+    wonDuel: 'GANA {N}',
+    tie: 'EMPATE',
+    beat: 'GANASTE A {N}',
+    lost: 'ESTA LA GANA {N}',
+    prize: 'Puntuación de premio alcanzada. Enseña esta pantalla al equipo del stand.',
+    initials: 'Vas en el puesto {R} de hoy. Firma la pizarra.',
+    sign: 'Firmar la pizarra',
+    blocked: 'Elige otras letras.',
+    again: 'Jugar otra vez',
+    next: 'Siguiente jugador',
+    board: 'Los mejores de hoy',
+    empty: 'Hoy aún no ha firmado nadie. Sé el primero.',
+    toBeat: 'Puntos para ganar premio: {N}',
+    staff: 'Ajustes del stand',
+    event: 'Nombre del evento que verán los jugadores',
+    magnet: 'Color principal',
+    recordPro: 'Grabar una partida para retar',
+    proName: 'Nombre que verán los jugadores',
+    startRecording: 'Empezar a grabar',
+    removePro: 'Quitar a {N}',
+    target: 'Puntos para premio (0 si no hay)',
+    language: 'Idioma',
+    sound: 'Sonido',
+    openBoard: 'Abrir ventana de la tabla',
+    exportCsv: 'Exportar todas las puntuaciones',
+    clear: 'Borrar la tabla de hoy',
+    clearSure: 'Pulsa otra vez para borrar {N}',
+    close: 'Cerrar',
+    points: 'puntos',
+    staffButton: 'Stand',
+    recording: 'Grabando a {N}',
+    recorded: '{N} YA ESTÁ EN LA PIZARRA',
+  },
+};
+
+const fill = (text, values) => text.replace(/\{(\w)}/g, (_, k) => values[k] ?? '');
+
+
+
+
+
+
+const INK = '#1d2329';
+const SITE_INK = ['#ee352e', '#2440e6', '#00915a'];
+const CHALK = '#ffffff';
+const ECHO_INK = '#7df3ff';
+const PAUSE = '#5a1fc4'; // cards and missed calls: a colour that belongs to no site
+const SIZE = { see: 48, hear: 33, guess: 25, echo: 40 };
+const WEIGHT = { see: 0.215, hear: 0.165, guess: 0.13, echo: 0.2 };
+
+const WIDE = {
+  w: 1600, h: 900, sites: [267, 800, 1333], siteY: 222, siteR: 118, letter: 132, colW: 470, top: 384, bottom: 628,
+  mates: [130, 400, 670, 940, 1462], mateY: 704, mateR: 46, bubble: { right: 1384, middle: 700, width: 330, size: 25, tail: 'side' }, tray: [110, 1490], trayY: 832, trayTop: 784, hud: 26, verdictY: 402,
+};
+const TALL = {
+  w: 900, h: 1500, sites: [150, 450, 750], siteY: 300, siteR: 112, letter: 124, colW: 284, top: 490, bottom: 1060,
+  mates: [92, 240, 388, 536, 780], mateY: 1118, mateR: 52, bubble: { right: 870, middle: 1240, width: 560, size: 32, tail: 'up' }, tray: [80, 820], trayY: 1385, trayTop: 1300, hud: 60, verdictY: 660,
+};
+
+const loop = (cx, cy, r, turn = 0) => {
+  // An ellipse a hand would draw: it overshoots and never quite closes.
+  const pt = (deg, k) => {
+    const a = ((deg + turn) * Math.PI) / 180;
+    return `${(cx + Math.cos(a) * r * k * 1.12).toFixed(1)} ${(cy + Math.sin(a) * r * k).toFixed(1)}`;
+  };
+  const n = 9;
+  let d = `M${pt(-100, 1.02)}`;
+  for (let i = 1; i <= n; i++) {
+    const to = -100 + (385 / n) * i;
+    const mid = to - 385 / n / 2;
+    d += `Q${pt(mid, 1.062 + (i / n) * 0.03)} ${pt(to, 1.0 + (i / n) * 0.05)}`;
+  }
+  return d;
+};
+
+const face = (r, { dark = false, echo = false } = {}) => {
+  const body = dark ? INK : echo ? ECHO_INK : 'var(--magnet)';
+  const line = dark ? '#f3f6f7' : INK;
+  const brow = dark ? `<path d="M${-r * 0.52} ${-r * 0.42}L${-r * 0.12} ${-r * 0.2}M${r * 0.52} ${-r * 0.42}L${r * 0.12} ${-r * 0.2}" stroke="${line}" stroke-width="${r * 0.13}" stroke-linecap="round"/>` : '';
+  // Echo is the one with the hair. The others wear theirs flat under the headset.
+  const hair = echo ? `<path d="M${-r * 0.62} ${-r * 0.74}L${-r * 0.5} ${-r * 1.42}L${-r * 0.16} ${-r * 0.98}L${r * 0.08} ${-r * 1.6}L${r * 0.3} ${-r * 0.96}L${r * 0.66} ${-r * 1.34}L${r * 0.66} ${-r * 0.7}Z" fill="${ECHO_INK}" stroke="var(--gear)" stroke-width="${r * 0.11}" stroke-linejoin="round"/>` : '';
+  const headset = dark ? '' : `<path d="M${-r * 0.98} ${-r * 0.02}A${r} ${r * 1.02} 0 0 1 ${r * 0.98} ${-r * 0.02}" fill="none" stroke="var(--gear)" stroke-width="${r * 0.17}"/>
+    <rect x="${-r * 1.2}" y="${-r * 0.22}" width="${r * 0.36}" height="${r * 0.62}" rx="${r * 0.15}" fill="var(--gear)"/><rect x="${r * 0.84}" y="${-r * 0.22}" width="${r * 0.36}" height="${r * 0.62}" rx="${r * 0.15}" fill="var(--gear)"/>
+    <path d="M${-r * 1.02} ${r * 0.34}Q${-r * 0.92} ${r * 0.78} ${-r * 0.44} ${r * 0.66}" fill="none" stroke="var(--gear)" stroke-width="${r * 0.1}" stroke-linecap="round"/>`;
+  return `<circle r="${r}" cy="${r * 0.14}" fill="#1d2329" opacity=".3"/>${hair}<circle r="${r}" fill="${body}"/>${headset}${brow}
+    <circle cx="${-r * 0.32}" cy="${-r * 0.06}" r="${r * 0.11}" fill="${line}"/><circle cx="${r * 0.32}" cy="${-r * 0.06}" r="${r * 0.11}" fill="${line}"/>
+    <ellipse class="mouth" cy="${r * 0.42}" rx="${r * 0.24}" ry="${r * 0.07}" fill="${line}"/>`;
+};
+
+/** Marker strokes flying out from behind a good score. */
+const burst = (x, y, r) => `<g class="burst" style="transform-origin:${x}px ${y}px" stroke="${CHALK}" stroke-width="9" stroke-linecap="round">${[-38, -19, 0, 19, 161, 180, 199, 218].map((deg) => {
+  // Only to the sides: above are the sites and below is the verdict.
+  const a = (deg * Math.PI) / 180;
+  const [c, s] = [Math.cos(a) * 1.7, Math.sin(a) * 1.05];
+  return `<path d="M${(x + c * r).toFixed(0)} ${(y + s * r).toFixed(0)}L${(x + c * r * 1.26).toFixed(0)} ${(y + s * r * 1.26).toFixed(0)}"/>`;
+}).join('')}</g>`;
+
+/** Tells a player their call landed without showing the rival which site it was. */
+const tick = (x, y) => `<path d="M${x} ${y + 18}L${x + 12} ${y + 32}L${x + 38} ${y - 4}" fill="none" stroke="var(--magnet)" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>`;
+
+/** Draws the board and keeps it in step with the match. Knows nothing about rules or keys. */
+function createBoard(root, { onSite, words }) {
+  root.innerHTML = '<svg class="base" xmlns="http://www.w3.org/2000/svg"></svg><svg class="marks" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg><div class="eraser-sweep" aria-hidden="true"></div>';
+  const base = root.querySelector('.base');
+  const marks = root.querySelector('.marks');
+  const sweep = root.querySelector('.eraser-sweep');
+  let L = WIDE;
+  let stack = [];
+  let el = {};
+
+  const add = (markup, to = marks) => {
+    const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    g.innerHTML = markup;
+    to.append(g);
+    return g;
+  };
+
+  function layout() {
+    L = innerWidth / innerHeight < 0.95 ? TALL : WIDE;
+    for (const svg of [base, marks]) svg.setAttribute('viewBox', `0 0 ${L.w} ${L.h}`);
+    const [x0, x1] = L.tray;
+    // Panels run far past the drawing area, so colour reaches the edges on any screen shape.
+    const far = 4000;
+    const third = L.w / 3;
+    const span = (i) => [i === 0 ? -far : third * i, i === 2 ? L.w + far : third * (i + 1)];
+    base.innerHTML = `
+      ${L.sites.map((_, i) => `<rect class="panel" x="${span(i)[0]}" y="${-far}" width="${span(i)[1] - span(i)[0] + 1}" height="${far + L.trayTop}" fill="${SITE_INK[i]}"/>`).join('')}
+      <rect class="flood" x="${-far}" y="${-far}" width="${far * 2 + L.w}" height="${far + L.trayTop}"/>
+      <rect x="${-far}" y="${L.trayTop}" width="${far * 2 + L.w}" height="${far}" fill="${INK}"/>
+      ${L.sites.map((x, i) => `<g class="site" data-site="${i}" role="button" tabindex="0" aria-label="${SITE_NAMES[i]}">
+        <rect x="${third * i + 8}" y="${L.hud + 56}" width="${third - 16}" height="${L.trayTop - L.hud - 66}" rx="26" class="hit"/>
+        <path d="${loop(x, L.siteY, L.siteR, i * 40)}" fill="none" stroke="${CHALK}" stroke-width="11" stroke-linecap="round" class="ring"/>
+        ${ink(SITE_NAMES[i], { x, y: L.siteY - L.letter / 2, size: L.letter, color: CHALK, weight: 0.19, anchor: 'middle' })}
+      </g>`).join('')}
+      <g class="mates">${L.mates.map((x, i) => `<g transform="translate(${x} ${L.mateY})"><g class="mate">${face(L.mateR, { echo: i === ECHO_MATE })}</g></g>`).join('')}</g>
+      <g class="tray">
+        <line x1="${x0}" x2="${x1}" y1="${L.trayY}" y2="${L.trayY}" class="gone"/>
+        <line x1="${x0}" x2="${x1}" y1="${L.trayY}" y2="${L.trayY}" class="left"/>
+        <g class="rubber"><rect x="-78" y="-34" width="156" height="68" rx="10" fill="#fff"/><rect x="-78" y="20" width="156" height="14" rx="6" fill="#aeb9c0"/><text y="9" text-anchor="middle">1000</text></g>
+      </g>
+      <g class="hud"></g>`;
+    el = {
+      sites: [...base.querySelectorAll('.site')],
+      mates: [...base.querySelectorAll('.mate')],
+      left: base.querySelector('.tray .left'),
+      rubber: base.querySelector('.rubber'),
+      worth: base.querySelector('.rubber text'),
+      hud: base.querySelector('.hud'),
+      flood: base.querySelector('.flood'),
+    };
+    setTime(0, POINTS_MAX);
+  }
+
+  base.addEventListener('pointerdown', (e) => {
+    const site = e.target.closest?.('.site');
+    if (site) onSite(Number(site.dataset.site));
+  });
+  base.addEventListener('keydown', (e) => {
+    const site = e.target.closest?.('.site');
+    if (site && (e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault();
+      onSite(Number(site.dataset.site));
+    }
+  });
+
+  function setTime(clock, worth, length = ROUND_MS) {
+    const [x0, x1] = L.tray;
+    const x = x1 - (x1 - x0 - 90) * Math.min(1, clock / length);
+    el.left.setAttribute('x2', x.toFixed(1));
+    el.rubber.setAttribute('transform', `translate(${x.toFixed(1)} ${L.trayY})`);
+    const label = String(worth);
+    if (el.worth.textContent !== label) el.worth.textContent = label;
+  }
+
+  function hud(parts) {
+    el.hud.innerHTML = parts
+      .map(({ text, side, small, called }) => {
+        const x = side === 'left' ? 60 : side === 'right' ? L.w - 60 : L.w / 2;
+        return ink(text, { x, y: L.hud + (small ? 4 : 0), size: small ? 26 : 38, color: CHALK, weight: 0.16, anchor: side === 'left' ? 'start' : side === 'right' ? 'end' : 'middle' }) + (called ? tick(side === 'left' ? x + inkWidth(text, 38) + 24 : x - inkWidth(text, 38) - 60, L.hud) : '');
+      })
+      .join('');
+  }
+
+  const restart = (node, cls) => {
+    node.classList.remove(cls);
+    void node.getBoundingClientRect();
+    node.classList.add(cls);
+  };
+
+  function wipe(keep = null) {
+    if (marks.childElementCount) {
+      restart(marks, 'wiping');
+      restart(sweep, 'go');
+      const old = [...marks.children];
+      setTimeout(() => {
+        old.forEach((n) => n.remove());
+        marks.classList.remove('wiping', 'settled');
+      }, 330);
+    }
+    stack = [[], [], []];
+    el.sites.forEach((s) => s.classList.remove('hot', 'cold', 'picked'));
+    flood(keep);
+  }
+
+  /** Covers all three panels with one colour. That is the moment people see from across the hall. */
+  function flood(color) {
+    el.flood.classList.toggle('on', !!color);
+    if (color) el.flood.setAttribute('fill', color);
+  }
+
+  function callout({ site, kind, mate, line }) {
+    const w = words();
+    const text = fill(w[kind][line % w[kind].length], { S: SITE_NAMES[site] });
+    let size = SIZE[kind] * (L === TALL ? 1.02 : 1);
+    size *= Math.min(1, (L.colW - 20) / inkWidth(text, size));
+    const col = stack[site];
+    const last = col.at(-1);
+    let y = last ? last.y + last.size + 17 : L.top;
+    if (y + size > L.bottom) {
+      // Column full: the oldest line gets rubbed out and everything moves up.
+      const gone = col.shift();
+      const lift = (col[0]?.y ?? L.top) - L.top;
+      gone.g.classList.add('rubbed');
+      col.forEach((c) => {
+        c.y -= lift;
+        c.g.style.transform = `translateY(${c.y - c.born}px)`;
+      });
+      y -= lift;
+    }
+    const x = L.sites[site];
+    const wide = inkWidth(text, size);
+    const color = kind === 'echo' ? ECHO_INK : CHALK;
+    const under = kind === 'see' ? `<path d="M${x - wide / 2} ${y + size + 10}Q${x} ${y + size + 4} ${x + wide / 2} ${y + size + 9}" fill="none" stroke="${CHALK}" stroke-width="7" stroke-linecap="round"/>` : '';
+    const mx = L.mates[mate];
+    const g = add(`<path class="voice" pathLength="1" d="M${mx} ${L.mateY - L.mateR - 6}Q${(mx + x) / 2 + 20} ${(L.mateY + y) / 2} ${x} ${y + size + 14}" stroke="${color}"/>
+      <g class="line ${kind}">${ink(text, { x, y, size, color, weight: WEIGHT[kind], anchor: 'middle' })}${under}</g>`);
+    col.push({ g, y, size, born: y });
+    restart(el.mates[mate], kind === 'see' || kind === 'echo' ? 'shout' : 'talk');
+  }
+
+  /** On the home screen one magnet speaks at a time, right above its head. */
+  function chat({ site, kind, mate, line }) {
+    const w = words();
+    const text = fill(w[kind][line % w[kind].length], { S: SITE_NAMES[site] });
+    const size = SIZE[kind] * 0.95;
+    const half = inkWidth(text, size) / 2;
+    const x = Math.min(L.w - 50 - half, Math.max(50 + half, L.mates[mate]));
+    marks.replaceChildren();
+    add(ink(text, { x, y: L.mateY - L.mateR - size - (kind === 'echo' ? 48 : 30), size, color: kind === 'echo' ? ECHO_INK : CHALK, weight: WEIGHT[kind], anchor: 'middle', draw: 220 }));
+    restart(el.mates[mate], kind === 'see' ? 'shout' : 'talk');
+  }
+
+  /** Echo's reactions, in a speech bubble next to its head so they never cover a callout. */
+  function say(text) {
+    marks.querySelector('.bubble')?.remove();
+    const B = L.bubble;
+    const lines = [];
+    for (const word of text.split(' ')) {
+      const longer = lines.length ? `${lines.at(-1)} ${word}` : word;
+      if (lines.length && inkWidth(longer, B.size) <= B.width - 44) lines[lines.length - 1] = longer;
+      else lines.push(word);
+    }
+    const step = B.size + 13;
+    const w = Math.max(...lines.map((l) => inkWidth(l, B.size))) + 44;
+    const h = lines.length * step + 23;
+    const [x, y] = [B.right - w, B.middle - h / 2];
+    const ex = L.mates[ECHO_MATE];
+    const tail = B.tail === 'side' ? `M${B.right - 4} ${L.mateY - 14}L${ex - L.mateR * 1.32} ${L.mateY + 4}L${B.right - 4} ${L.mateY + 18}Z` : `M${ex - 20} ${y + 3}L${ex} ${L.mateY + L.mateR + 14}L${ex + 20} ${y + 3}Z`;
+    const g = add(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="20" fill="#fff"/><path d="${tail}" fill="#fff"/>${lines.map((l, i) => ink(l, { x: x + w / 2, y: y + 18 + i * step, size: B.size, color: INK, weight: 0.19, anchor: 'middle' })).join('')}`);
+    g.classList.add('bubble');
+    g.style.transformOrigin = `${ex}px ${L.mateY}px`;
+    restart(el.mates[ECHO_MATE], 'shout');
+  }
+
+  function picked(site, second = false) {
+    el.sites[site].classList.add('picked');
+    add(`<path class="stroke pick" pathLength="1" d="${loop(L.sites[site], L.siteY, L.siteR + (second ? 32 : 17), second ? 150 : 20)}" fill="none" stroke="${second ? INK : 'var(--magnet)'}" stroke-width="${second ? 11 : 15}" stroke-linecap="round"/>`);
+  }
+
+  function reveal(round, verdicts, note) {
+    marks.classList.add('settled');
+    flood(verdicts.some((v) => v.good) ? SITE_INK[round.target] : PAUSE);
+    el.sites.forEach((s, i) => s.classList.add(i === round.target ? 'hot' : 'cold'));
+    const tx = L.sites[round.target];
+    const dx = round.fake ? L.sites[round.decoy] : null;
+    const from = round.fake ? dx : L.w / 2;
+    const r = L.mateR * 0.8;
+    const spots = [[-78, 74], [-40, 96], [2, 104], [44, 96], [82, 72]];
+    add(spots.map(([sx, sy], i) => `<g class="enemy ${round.fake ? 'via' : ''}" style="--fx:${(from - tx).toFixed(0)}px;--fy:${(-L.siteY - 60).toFixed(0)}px;--d:${i * 35}ms;transform-origin:${tx + sx}px ${L.siteY + sy}px">
+      <g transform="translate(${tx + sx} ${L.siteY + sy})">${face(r, { dark: true })}</g></g>`).join(''));
+    if (round.fake) {
+      const mid = (dx + tx) / 2;
+      const lift = L.siteY + L.siteR + 48;
+      add(`<path class="stroke slow" pathLength="1" d="M${dx} ${L.siteY + L.siteR + 26}Q${mid} ${lift} ${tx + (dx < tx ? -96 : 96)} ${L.siteY + L.siteR + 30}" fill="none" stroke="${CHALK}" stroke-width="8" stroke-linecap="round"/>`);
+    }
+    verdicts.forEach(({ text, points, good, x }) => {
+      const cx = x === undefined ? L.w / 2 : x * L.w;
+      const color = good ? 'var(--magnet)' : CHALK;
+      const big = verdicts.length > 1 ? 92 : 122;
+      if (good) add(burst(cx, L.verdictY + big / 2, big * 1.55));
+      const maxW = verdicts.length > 1 ? L.w * 0.44 : L.w * 0.86;
+      const small = Math.min(46, (46 * maxW) / inkWidth(text, 46));
+      add(ink(points, { x: cx, y: L.verdictY, size: big, color, weight: 0.23, anchor: 'middle', draw: 200 }) + ink(text, { x: cx, y: L.verdictY + big + 32, size: small, color: CHALK, weight: 0.18, anchor: 'middle', draw: 240, delay: 60 }));
+    });
+    if (note) add(ink(note, { x: L.w / 2, y: L.verdictY + 212, size: 34, color: CHALK, weight: 0.18, anchor: 'middle', draw: 260, delay: 220 }));
+  }
+
+  function card(lines, { delay = 260, color = PAUSE } = {}) {
+    // Written after the wipe so the eraser never eats fresh ink.
+    let y = L.verdictY;
+    flood(color);
+    for (const { text, size, plain } of lines) {
+      if (plain) {
+        add(`<foreignObject x="${L.w * 0.08}" y="${y}" width="${L.w * 0.84}" height="150"><p xmlns="http://www.w3.org/1999/xhtml" class="card-text">${text}</p></foreignObject>`).style.animationDelay = `${delay}ms`;
+        y += 120;
+        continue;
+      }
+      const s = Math.min(size, (size * L.w * 0.88) / inkWidth(text, size));
+      add(ink(text, { x: L.w / 2, y, size: s, color: 'var(--magnet)', weight: 0.21, anchor: 'middle', draw: 260, delay }));
+      y += s + 40;
+    }
+  }
+
+  layout();
+  return {
+    layout,
+    setTime,
+    hud,
+    wipe,
+    callout,
+    chat,
+    say,
+    /** Lights out for the all-or-nothing round. */
+    dark: (on) => root.classList.toggle('dark', on),
+    picked,
+    reveal,
+    card,
+    clear: () => {
+      root.classList.remove('dark');
+      marks.innerHTML = '';
+      stack = [[], [], []];
+      el.sites.forEach((s) => s.classList.remove('hot', 'cold', 'picked'));
+      marks.classList.remove('settled');
+      el.hud.innerHTML = '';
+      flood(null);
+      setTime(0, POINTS_MAX);
+    },
+  };
+}
+
+const KEY = 'call-it/v1';
+const BLOCKED = new Set(['ASS', 'CUM', 'FAG', 'FUK', 'FUC', 'FUX', 'FCK', 'JAP', 'KKK', 'KYS', 'NIG', 'NGR', 'SEX', 'SHT', 'TIT', 'DIK', 'COK', 'CNT', 'HOE', 'WTF', 'PTO', 'PTA', 'CTM', 'VRG']);
+
+const isBlocked = (name) => BLOCKED.has(name);
+const dayOf = (time) => {
+  const d = new Date(time);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+/**
+ * @param {{ storage: Pick<Storage, 'getItem' | 'setItem'>, channel?: BroadcastChannel | null, now?: () => number, lang?: string }} options
+ * Everything stays on this machine. `storage` and `channel` are injected so it can be tested.
+ */
+function createStore({ storage, channel = null, now = () => Date.now(), lang = 'en' }) {
+  const EMPTY = { scores: [], pro: null, settings: { lang, sound: true, target: 0, event: '', magnet: '#ffc91f' } };
+  let data = load();
+  const listeners = new Set();
+
+  function load() {
+    try {
+      const saved = JSON.parse(storage.getItem(KEY));
+      if (!saved || !Array.isArray(saved.scores)) return structuredClone(EMPTY);
+      return { ...structuredClone(EMPTY), ...saved, settings: { ...EMPTY.settings, ...saved.settings } };
+    } catch {
+      return structuredClone(EMPTY); // a damaged save must never stop the booth
+    }
+  }
+  function changed(announce = true) {
+    if (announce) {
+      try {
+        storage.setItem(KEY, JSON.stringify(data));
+      } catch { /* storage full or blocked: keep playing from memory */ }
+      channel?.postMessage('changed');
+    }
+    listeners.forEach((fn) => fn());
+  }
+  const refresh = () => {
+    data = load();
+    changed(false);
+  };
+  if (channel) channel.onmessage = refresh;
+
+  const today = () =>
+    data.scores.filter((s) => dayOf(s.at) === dayOf(now())).sort((a, b) => b.score - a.score || a.at - b.at);
+
+  return {
+    refresh,
+    today,
+    all: () => data.scores,
+    settings: () => data.settings,
+    pro: () => data.pro,
+    rankOf: (score) => today().filter((s) => s.score >= score).length + 1,
+    add(entry) {
+      const row = { ...entry, at: now() };
+      data.scores.push(row);
+      changed();
+      return row;
+    },
+    clearToday() {
+      const day = dayOf(now());
+      data.scores = data.scores.filter((s) => dayOf(s.at) !== day);
+      changed();
+    },
+    set(patch) {
+      data.settings = { ...data.settings, ...patch };
+      changed();
+    },
+    setPro(pro) {
+      data.pro = pro;
+      changed();
+    },
+    csv: () =>
+      ['name,score,correct_calls,mode,time', ...data.scores.map((s) => [s.name, s.score, s.hits, s.mode, new Date(s.at).toISOString()].join(','))].join('\n'),
+    onChange(fn) {
+      listeners.add(fn);
+      return () => listeners.delete(fn);
+    },
+  };
+}
+
+/** All sound is synthesised, so there are no files to load or license. */
+function createSound(isOn) {
+  let ctx = null;
+  let noise = null;
+  const wake = () => {
+    if (!isOn()) return null;
+    try {
+      ctx ??= new AudioContext();
+      if (ctx.state === 'suspended') ctx.resume().catch(() => {}); // sound is optional; the game is not
+    } catch {
+      return null;
+    }
+    if (!noise) {
+      noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+      const d = noise.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    return ctx;
+  };
+  const tone = (freq, { at = 0, len = 0.12, gain = 0.15, pan = 0, type = 'triangle', to = freq } = {}) => {
+    const c = wake();
+    if (!c) return;
+    const t = c.currentTime + at;
+    const o = c.createOscillator();
+    const g = c.createGain();
+    const p = c.createStereoPanner();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, t);
+    o.frequency.exponentialRampToValueAtTime(to, t + len);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(gain, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+    p.pan.value = pan;
+    o.connect(g).connect(p).connect(c.destination);
+    o.start(t);
+    o.stop(t + len + 0.02);
+  };
+  const scratch = (freq, { at = 0, len = 0.1, gain = 0.1, pan = 0, q = 6 } = {}) => {
+    const c = wake();
+    if (!c) return;
+    const t = c.currentTime + at;
+    const s = c.createBufferSource();
+    const f = c.createBiquadFilter();
+    const g = c.createGain();
+    const p = c.createStereoPanner();
+    s.buffer = noise;
+    f.type = 'bandpass';
+    f.frequency.value = freq;
+    f.Q.value = q;
+    g.gain.setValueAtTime(gain, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+    p.pan.value = pan;
+    s.connect(f).connect(g).connect(p).connect(c.destination);
+    s.start(t, Math.random() * 0.5, len + 0.02);
+  };
+  const PAN = [-0.8, 0, 0.8];
+  const VOICE = [262, 330, 392]; // A, B and C each have a note and a side, so you can play by ear
+  return {
+    wake,
+    callout(site, kind) {
+      const pan = PAN[site];
+      const f = VOICE[site];
+      if (kind === 'see') {
+        tone(f * 2, { len: 0.11, gain: 0.2, pan, type: 'square' });
+        tone(f * 2, { at: 0.12, len: 0.16, gain: 0.2, pan, type: 'square' });
+      } else if (kind === 'hear') tone(f * 1.5, { len: 0.12, gain: 0.13, pan });
+      else tone(f, { len: 0.16, gain: 0.07, pan, type: 'sine', to: f * 1.2 });
+      scratch(2600, { len: 0.09, gain: 0.05, pan });
+    },
+    call: () => scratch(1800, { len: 0.16, gain: 0.3, q: 2 }),
+    wipe: () => scratch(700, { len: 0.34, gain: 0.22, q: 0.8 }),
+    good(points) {
+      const lift = 1 + (points - 400) / 1800;
+      [392, 494, 587].forEach((f, i) => tone(f * lift, { at: 0.1 + i * 0.075, len: 0.22, gain: 0.15 }));
+    },
+    bad: () => tone(196, { at: 0.08, len: 0.4, gain: 0.2, type: 'sawtooth', to: 92 }),
+    heart: () => {
+      tone(72, { len: 0.14, gain: 0.4, type: 'sine', to: 48 });
+      tone(66, { at: 0.17, len: 0.16, gain: 0.3, type: 'sine', to: 44 });
+    },
+    over: () => [330, 392, 494, 659].forEach((f, i) => tone(f, { at: i * 0.11, len: 0.35, gain: 0.14 })),
+    key: () => scratch(3200, { len: 0.05, gain: 0.09 }),
+  };
+}
+
+
+
+
+
+
+
+
+
+
+
+/** @type {(sel: string, from?: ParentNode) => HTMLElement | null} */
+const $ = (sel, from = document) => from.querySelector(sel);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const number = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, ' ');
+const IDLE_MS = 30000;
+const DARK = '#1d2329';
+const PAR = 7000; // score to beat in solo when there is no prize score and nobody has signed today
+
+const safeStorage = (() => {
+  try {
+    localStorage.setItem('call-it/probe', '1');
+    localStorage.removeItem('call-it/probe');
+    return localStorage;
+  } catch {
+    const m = new Map();
+    return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) };
+  }
+})();
+const channel = 'BroadcastChannel' in window ? new BroadcastChannel('call-it') : null;
+// Until staff choose a language, the game speaks the browser's.
+const store = createStore({ storage: safeStorage, channel, lang: /^es\b/i.test(navigator.language) ? 'es' : 'en' });
+const t = () => WORDS[store.settings().lang] ?? WORDS.en;
+const sound = createSound(() => store.settings().sound);
+
+/** One line of marker lettering as its own SVG, sized by CSS height. */
+function written(text, { color = 'currentColor', draw = 0, weight = 0.17, label = true, cls = '' } = {}) {
+  const w = inkWidth(text, 60) + 24;
+  return `<svg class="written ${cls}" viewBox="-12 -26 ${w.toFixed(0)} 104" style="aspect-ratio:${(w / 104).toFixed(3)}" ${label ? `role="img" aria-label="${esc(text)}"` : 'aria-hidden="true"'}>${ink(text, { size: 60, color, weight, draw })}</svg>`;
+}
+
+function scoreRows(limit, fresh) {
+  const rows = store.today().slice(0, limit);
+  if (!rows.length) return `<p class="empty">${t().empty}</p>`;
+  return `<ol class="scores">${rows.map((s, i) => `<li class="${fresh && s.at === fresh.at ? 'fresh' : ''}"><span class="place">${i + 1}</span>${written(s.name, { cls: 'who', color: fresh && s.at === fresh.at ? 'var(--magnet)' : 'currentColor', draw: fresh && s.at === fresh.at ? 500 : 0 })}<span class="pts">${number(s.score)}</span></li>`).join('')}</ol>`;
+}
+
+if (location.hash === '#board') startLeaderboardWindow();
+else startGame();
+
+function startLeaderboardWindow() {
+  document.body.className = 'leaderboard';
+  let newest = Math.max(0, ...store.all().map((s) => s.at));
+  const show = () => {
+    const last = store.today().reduce((a, b) => (!a || b.at > a.at ? b : a), null);
+    const fresh = last && last.at > newest ? last : null;
+    if (last) newest = Math.max(newest, last.at);
+    const { target, event } = store.settings();
+    document.documentElement.lang = store.settings().lang;
+    $('#screen').innerHTML = `<section class="wall">${event ? `<p class="event">${esc(event)}</p>` : ''}${written(t().board, { cls: 'wall-title' })}${scoreRows(10, fresh)}${target ? `<p class="target">${fill(t().toBeat, { N: number(target) })}</p>` : ''}</section>`;
+  };
+  store.onChange(show);
+  addEventListener('storage', () => store.refresh()); // also works where BroadcastChannel does not
+  setInterval(show, 60000); // rolls over to an empty board at midnight
+  show();
+}
+
+function startGame() {
+  const screen = $('#screen');
+  const board = createBoard($('#board'), { words: t, onSite: (site) => press(0, site, true) });
+  let game = null;
+  let mode = null;
+  let view = 'home';
+  let recording = null;
+  let idleAt = performance.now() + IDLE_MS;
+  let chatter = null;
+
+  const paint = () => document.documentElement.style.setProperty('--magnet', store.settings().magnet);
+
+  const prizeLine = () => {
+    const { target } = store.settings();
+    return target ? `<p class="target">${fill(t().toBeat, { N: number(target) })}</p>` : '';
+  };
+
+  // ---------- home ----------
+  function home(fresh = null) {
+    view = 'home';
+    game = null;
+    recording = null;
+    board.clear();
+    document.body.className = 'home';
+    document.documentElement.lang = store.settings().lang;
+    const w = t();
+    const pro = store.pro();
+    const { event } = store.settings();
+    paint();
+    screen.innerHTML = `
+      <section class="intro">
+        ${event ? `<p class="event">${esc(event)}</p>` : ''}
+        <h1>${written('CALL IT', { draw: 700, weight: 0.27, cls: 'title' })}</h1>
+        <p class="pitch">${w.pitch}</p>
+        <p class="how">${w.how}</p>
+        <div class="choices">
+          <button data-mode="solo" class="main"><kbd>1</kbd>${w.solo}</button>
+          <button data-mode="duel"><kbd>2</kbd>${w.duel}</button>
+          <button data-mode="rival"><kbd>3</kbd>${pro ? esc(fill(w.pro, { N: pro.name })) : w.coach}</button>
+        </div>
+      </section>
+      <section class="today"><h2>${w.board}</h2>${scoreRows(5, fresh)}${prizeLine()}</section>
+      <button class="staff-open" data-staff>${w.staffButton}</button>`;
+    const seed = Date.now() >>> 0;
+    const whim = makeRng(echoRng(seed));
+    const lines = makeMatch(seed).rounds.flatMap((r) => withEcho(r, [], whim, { length: ROUND_MS }).calls);
+    let c = 0;
+    clearInterval(chatter);
+    // The magnets keep arguing while nobody plays: the premise is visible from the queue.
+    chatter = setInterval(() => !document.hidden && board.chat(lines[c++ % lines.length]), 1500);
+  }
+
+  // ---------- match ----------
+  function start(nextMode, seed = (Math.random() * 2 ** 32) >>> 0) {
+    clearInterval(chatter);
+    mode = nextMode;
+    const pro = store.pro();
+    const rival = mode === 'rival';
+    if (rival && pro) seed = pro.seed;
+    const players = [{ kind: 'human' }];
+    if (mode === 'duel') players.push({ kind: 'human' });
+    if (rival) players.push(pro ? { kind: 'ghost', answers: pro.answers } : { kind: 'coach' });
+    game = createMatch({ seed, players, scoreToBeat: toBeat(), gamble: !recording });
+    board.clear();
+    showMatch();
+    sound.wake();
+  }
+
+  /** What a solo player has to reach not to be "losing": the prize score, today's best, or a fair default. */
+  const toBeat = () => store.settings().target || store.today()[0]?.score || PAR;
+
+  function showMatch() {
+    view = 'match';
+    document.body.className = 'match';
+    screen.innerHTML = `<p class="keys">${recording ? esc(fill(t().recording, { N: recording })) : mode === 'duel' ? t().keysDuel : t().keysSolo}</p>`;
+  }
+
+  function offer(player) {
+    const w = t();
+    const p = game.state.players[player];
+    const duel = game.state.players.length > 1;
+    const keys = mode !== 'duel' ? ['1', '2'] : player === 0 ? ['A', 'D'] : ['J', 'L'];
+    view = 'offer';
+    document.body.className = 'offer';
+    screen.innerHTML = `${written(w.allIn, { cls: 'headline', draw: 400, weight: 0.22 })}
+      <p class="stake">${esc(duel ? fill(w.allInDuel, { P: names()[player] }) : fill(w.allInSolo, { N: number(toBeat()), B: number(p.score), W: number(Math.round((p.score * FINALE_GAIN) / 10) * 10) }))}</p>
+      <div class="choices"><button class="main" data-risk="1"><kbd>${keys[0]}</kbd>${w.allInYes}</button><button data-risk="0"><kbd>${keys[1]}</kbd>${w.allInNo}</button></div>
+      <div class="fuse" aria-hidden="true"><i></i></div>`;
+    sound.heart();
+  }
+  const risk = (yes) => view === 'offer' && game.decide(game.state.gambler, yes);
+
+  const names = () => (mode === 'duel' ? [t().left, t().right] : [t().you, store.pro()?.name ?? t().coachName]);
+
+  function drawHud() {
+    const s = game.state;
+    const w = t();
+    const label = s.finale ? w.allInCard : s.index === ROUNDS - 1 ? w.last : fill(w.round, { N: `${s.index + 1}/${ROUNDS}` });
+    if (s.players.length === 1) {
+      board.hud([{ text: label, side: 'left', small: true }, { text: number(s.players[0].score), side: 'right' }]);
+      return;
+    }
+    const n = names();
+    const line = (p, i) => `${n[i]} ${number(p.score)}`;
+    const called = s.phase === 'live';
+    board.hud([{ text: line(s.players[0], 0), side: 'left', called: called && !!s.players[0].answer }, { text: label, side: 'middle', small: true }, { text: line(s.players[1], 1), side: 'right', called: called && !!s.players[1].answer }]);
+  }
+
+  function handle(event) {
+    const w = t();
+    const s = game.state;
+    if (event.type === 'round') {
+      board.wipe();
+      board.setTime(0, 1000);
+      drawHud();
+      if (event.round.index > 0) sound.wipe();
+      if (event.round.index === 0) board.card([{ text: w.ready, size: 92 }, { text: w.echoIntro, plain: true }]);
+      else if (event.round.index === FIRST_FAKE_ROUND) board.card([{ text: w.fakes, size: 84 }, { text: w.fakesHow, plain: true }]);
+    } else if (event.type === 'live') {
+      if (event.round.finale) board.wipe(DARK);
+      else if (event.round.index === 0 || event.round.index === FIRST_FAKE_ROUND) board.wipe();
+    } else if (event.type === 'callout') {
+      board.callout(event.call);
+      sound.callout(event.call.site, event.call.kind);
+      if (s.finale) sound.heart();
+    } else if (event.type === 'nudge') {
+      board.say(w.says.wake);
+    } else if (event.type === 'offer') {
+      offer(event.player);
+    } else if (event.type === 'finale') {
+      showMatch();
+      board.wipe();
+      board.dark(true);
+      board.setTime(0, number(s.players[event.player].score));
+      drawHud();
+      board.card([{ text: w.allInCard, size: 104 }, { text: w.allInHow, plain: true }], { color: DARK });
+      board.say(w.says.go);
+      sound.heart();
+    } else if (event.type === 'gambled') {
+      board.dark(false);
+      if (event.answer && s.players.length > 1) board.picked(event.answer.site, event.player === 1);
+      board.reveal(event.round, [{ text: event.correct ? w.comeback : w.ruined, points: number(event.after), good: event.correct }], null);
+      const heard = event.round.echo;
+      board.say(event.correct ? w.says.go : !event.answer ? w.says.wake : heard.site === event.round.target && heard.at < event.answer.at ? w.says.told : w.says.why);
+      drawHud();
+      if (event.correct) sound.good(1000);
+      else sound.bad();
+    } else if (event.type === 'called') {
+      if (s.players[event.player].kind === 'human') sound.call();
+      if (s.players.length === 1) board.picked(event.site);
+      else drawHud();
+    } else if (event.type === 'reveal') {
+      if (s.players.length > 1) s.players.forEach((p, i) => p.answer && board.picked(p.answer.site, i === 1));
+      const verdict = (p) => {
+        const last = p.log.at(-1);
+        return {
+          text: last.correct ? (last.bonus ? fill(w.streak, { N: last.bonus }) : w.nailed) : last.answer ? w.wrong : w.froze,
+          points: last.correct ? `+${last.points}` : '0',
+          good: last.correct,
+          site: last.target,
+        };
+      };
+      const verdicts = s.players.map(verdict);
+      if (verdicts.length === 2) {
+        verdicts[0].x = 0.25;
+        verdicts[1].x = 0.75;
+      }
+      board.reveal(event.round, verdicts, event.round.fake ? w.faked : null);
+      drawHud();
+      const mine = s.players[0].log.at(-1);
+      const line = reaction(mine, s.players[0].streak);
+      if (line && s.players.length === 1) board.say(w.says[line]);
+      const anyone = s.players.some((p) => p.kind === 'human' && p.log.at(-1).correct);
+      if (anyone) sound.good(mine.points || 600);
+      else sound.bad();
+    } else if (event.type === 'over') finish();
+  }
+
+  function press(player, site, pointer = false) {
+    if (view !== 'match' || !game) return;
+    if (pointer && mode === 'duel') return; // one mouse cannot fairly serve two players
+    game.call(player, site);
+  }
+
+  // ---------- results ----------
+  function timeline(log) {
+    const { rounds } = game.state.match;
+    const W = 720;
+    const H = 168;
+    const step = (W - 40) / ROUNDS;
+    const y = (at) => 14 + (at / ROUND_MS) * (H - 44);
+    const marks = log.map((l, i) => {
+      const x = 40 + step * (i + 0.5);
+      const c = Math.min(ROUND_MS, coachAnswer(rounds[i]).at);
+      const coach = `<line x1="${x - 17}" x2="${x + 17}" y1="${y(c)}" y2="${y(c)}" stroke="#8fa0ff" stroke-width="6" stroke-linecap="round"/>`;
+      let you = '';
+      if (l.answer) {
+        const yy = y(l.answer.at);
+        you = l.correct
+          ? `<circle cx="${x}" cy="${yy}" r="10" fill="#fff"/>`
+          : `<path d="M${x - 8} ${yy - 8}L${x + 8} ${yy + 8}M${x + 8} ${yy - 8}L${x - 8} ${yy + 8}" stroke="var(--magnet)" stroke-width="6" stroke-linecap="round"/>`;
+      }
+      return `<line x1="${x}" x2="${x}" y1="14" y2="${H - 30}" stroke="#ffffff40" stroke-width="2"/>${coach}${you}<text x="${x}" y="${H - 6}" text-anchor="middle">${i + 1}</text>`;
+    });
+    return `<figure><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${t().chart}"><text x="30" y="20" text-anchor="end">0 s</text><text x="30" y="${H - 30}" text-anchor="end">6 s</text>${marks.join('')}</svg>
+      <figcaption>${t().chart}. <span class="key you"></span>${t().chartYou} <span class="key coach"></span>${t().chartCoach}</figcaption></figure>`;
+  }
+
+  function finish() {
+    view = 'result';
+    sound.over();
+    const w = t();
+    const players = game.state.players;
+    const [me, other] = players;
+    if (recording) {
+      store.setPro({ name: recording, seed: game.state.seed, answers: me.log.map((l) => l.answer), score: me.score });
+      const name = recording;
+      recording = null;
+      document.body.className = 'result';
+      screen.innerHTML = `<section class="sheet">${written(fill(w.recorded, { N: name }), { cls: 'headline', draw: 500 })}<p class="big">${number(me.score)}</p><div class="choices"><button data-home class="main">${w.next}</button></div></section>`;
+      return;
+    }
+    const read = profile(me.log);
+    const [style, line] = w.styles[read.style];
+    const n = names();
+    let headline = style;
+    let gambleLine = '';
+    if (other) {
+      const won = me.score > other.score;
+      if (me.score === other.score) headline = w.tie;
+      else if (mode === 'duel') headline = fill(w.wonDuel, { N: won ? n[0] : n[1] });
+      else headline = fill(won ? w.beat : w.lost, { N: n[1] });
+    }
+    const gambler = players.find((p) => p.gamble);
+    if (gambler && (gambler === me || mode === 'duel')) {
+      const { correct, before, after } = gambler.gamble;
+      if (!other) headline = correct ? w.comeback : w.ruined;
+      gambleLine = fill(correct ? w.gambleWon : w.gambleLost, { B: number(before), W: number(after) });
+    }
+    const best = mode === 'duel' && other.score > me.score ? other : me;
+    const { target } = store.settings();
+    const rank = store.rankOf(best.score);
+    const details = gambleLine ? [gambleLine] : [];
+    if (mode !== 'duel') {
+      details.push(other ? `${style.charAt(0) + style.slice(1).toLowerCase()}: ${line}` : line);
+      if (read.sure !== null) details.push(fill(w.sure, { P: Math.round(read.sure * 100) }));
+      if (read.faked) details.push(fill(w.fakesRead, { R: read.read, F: read.faked }));
+      if (read.echo.told) details.push(fill(w.echoRead, { A: (read.echo.timing / 1000).toFixed(1), R: read.echo.truths, T: read.echo.told, F: read.echo.followed }));
+    }
+    document.body.className = 'result';
+    screen.innerHTML = `
+      <section class="sheet">
+        ${written(headline, { cls: 'headline', draw: 500, color: 'var(--magnet)' })}
+        <div class="totals">${players.map((p, i) => `<div><p class="big">${number(p.score)}</p><p>${players.length > 1 ? `${esc(n[i])}, ` : ''}${fill(w.hits, { N: p.hits, T: ROUNDS })}</p></div>`).join('')}</div>
+        ${details.length ? `<p class="read">${details.join(' ')}</p>` : ''}
+        ${mode !== 'duel' ? timeline(me.log) : ''}
+        ${target && best.score >= target ? `<p class="prize">${w.prize}</p>` : ''}
+      </section>
+      ${best.score ? `<form class="sign">
+        <p>${fill(w.initials, { R: rank })}</p>
+        <div class="letters">${[0, 1, 2].map((i) => `<div class="slot"><button type="button" data-turn="${i},1" tabindex="-1" aria-label="+">&#9650;</button><output></output><button type="button" data-turn="${i},-1" tabindex="-1" aria-label="-">&#9660;</button></div>`).join('')}</div>
+        <p class="warn" role="status"></p>
+        <div class="choices"><button class="main">${w.sign}</button><button type="button" data-again>${w.again}</button><button type="button" data-home>${w.next}</button></div>
+      </form>` : `<div class="sign"><p>${w.ruined}</p><div class="choices"><button class="main" data-again>${w.again}</button><button data-home>${w.next}</button></div></div>`}`;
+    signing = null; // a score of zero cannot sign, and must not sign for an earlier player
+    if (!best.score) return;
+    signing = { letters: ['A', 'A', 'A'], at: 0, best, ready: performance.now() + 700 };
+    drawLetters();
+  }
+
+  let signing = null;
+  function drawLetters() {
+    document.querySelectorAll('.slot').forEach((slot, i) => {
+      slot.classList.toggle('on', i === signing.at);
+      $('output', slot).innerHTML = written(signing.letters[i]);
+    });
+  }
+  function turn(i, by) {
+    signing.at = i;
+    const code = signing.letters[i].charCodeAt(0) - 65;
+    signing.letters[i] = String.fromCharCode(65 + ((code + by + 26) % 26));
+    sound.key();
+    drawLetters();
+  }
+  function sign() {
+    if (!signing || performance.now() < signing.ready) return;
+    const name = signing.letters.join('');
+    if (isBlocked(name)) {
+      $('.warn').textContent = t().blocked;
+      return;
+    }
+    const row = store.add({ name, score: signing.best.score, hits: signing.best.hits, mode: mode === 'rival' ? 'rival' : mode });
+    signing = null;
+    home(row);
+  }
+
+  // ---------- staff ----------
+  const dialog = $('#staff');
+  function staff() {
+    const w = t();
+    const s = store.settings();
+    const pro = store.pro();
+    dialog.innerHTML = `<form method="dialog"><h2>${w.staff}</h2>
+      <label>${w.event}<input name="event" maxlength="40" autocomplete="off" value="${esc(s.event)}"></label>
+      <label class="check"><input name="magnet" type="color" value="${s.magnet}">${w.magnet}</label>
+      <label>${w.target}<input name="target" type="number" min="0" max="20000" step="100" value="${s.target}"></label>
+      <label>${w.language}<select name="lang"><option value="en" ${s.lang === 'en' ? 'selected' : ''}>English</option><option value="es" ${s.lang === 'es' ? 'selected' : ''}>Español</option></select></label>
+      <label class="check"><input name="sound" type="checkbox" ${s.sound ? 'checked' : ''}>${w.sound}</label>
+      <fieldset><legend>${w.recordPro}</legend><label>${w.proName}<input name="pro" maxlength="10" pattern="[A-Za-z0-9 ]+" autocomplete="off"></label>
+        <button type="button" data-do="record">${w.startRecording}</button>${pro ? `<button type="button" data-do="unpro">${esc(fill(w.removePro, { N: pro.name }))}</button>` : ''}</fieldset>
+      <div class="row"><button type="button" data-do="wall">${w.openBoard}</button><button type="button" data-do="csv">${w.exportCsv}</button><button type="button" data-do="clear">${w.clear}</button></div>
+      <button class="main" value="close">${w.close}</button></form>`;
+    dialog.showModal();
+  }
+  dialog.addEventListener('change', (e) => {
+    const { name, value, checked } = e.target;
+    if (name === 'target') store.set({ target: Math.max(0, Number(value) || 0) });
+    if (name === 'sound') store.set({ sound: checked });
+    if (name === 'event') store.set({ event: value.trim() });
+    if (name === 'magnet') {
+      store.set({ magnet: value });
+      paint();
+    }
+    if (name === 'lang') {
+      store.set({ lang: value });
+      staffRefresh();
+    }
+  });
+  const staffRefresh = () => {
+    dialog.close();
+    home();
+    staff();
+  };
+  dialog.addEventListener('click', (e) => {
+    const action = e.target.dataset?.do;
+    if (!action) return;
+    if (action === 'record') {
+      const input = $('[name=pro]', dialog);
+      const name = input.value.trim().toUpperCase();
+      if (!name || !input.checkValidity()) {
+        input.reportValidity();
+        input.focus();
+        return;
+      }
+      dialog.close();
+      recording = name;
+      start('solo');
+    } else if (action === 'unpro') {
+      store.setPro(null);
+      staffRefresh();
+    } else if (action === 'wall') window.open(`${location.href.split('#')[0]}#board`, 'call-it-board');
+    else if (action === 'csv') {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([store.csv()], { type: 'text/csv' }));
+      a.download = 'call-it-scores.csv';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    } else if (action === 'clear') {
+      if (e.target.dataset.sure) {
+        store.clearToday();
+        staffRefresh();
+      } else {
+        e.target.dataset.sure = '1';
+        e.target.textContent = fill(t().clearSure, { N: store.today().length });
+      }
+    }
+  });
+  dialog.addEventListener('close', () => view === 'home' && home());
+
+  // ---------- input ----------
+  screen.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.mode) start(b.dataset.mode);
+    else if ('staff' in b.dataset) staff();
+    else if ('home' in b.dataset) home();
+    else if ('again' in b.dataset) start(mode);
+    else if (b.dataset.risk) risk(b.dataset.risk === '1');
+    else if (b.dataset.turn) turn(...b.dataset.turn.split(',').map(Number));
+  });
+  screen.addEventListener('submit', (e) => {
+    e.preventDefault();
+    sign();
+  });
+
+  const SOLO = { 1: 0, 2: 1, 3: 2, a: 0, b: 1, c: 2, ArrowLeft: 0, ArrowDown: 1, ArrowRight: 2 };
+  const DUEL = { a: [0, 0], s: [0, 1], d: [0, 2], j: [1, 0], k: [1, 1], l: [1, 2] };
+  addEventListener('keydown', (e) => {
+    idleAt = performance.now() + IDLE_MS;
+    if (dialog.open || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+    const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (key === 'Escape' && view !== 'home') return home();
+    if (view === 'home') {
+      const pick = { 1: 'solo', 2: 'duel', 3: 'rival' }[key];
+      if (pick) start(pick);
+    } else if (view === 'offer') {
+      const yes = mode !== 'duel' ? '1' : game.state.gambler === 0 ? 'a' : 'j';
+      const no = mode !== 'duel' ? '2' : game.state.gambler === 0 ? 'd' : 'l';
+      if (key === yes) risk(true);
+      else if (key === no) risk(false);
+    } else if (view === 'match') {
+      if (mode === 'duel') {
+        if (DUEL[key]) press(...DUEL[key]);
+      } else if (key in SOLO) press(0, SOLO[key]);
+    } else if (view === 'result' && signing && performance.now() > signing.ready) {
+      if (/^[a-z]$/.test(key)) {
+        signing.letters[signing.at] = key.toUpperCase();
+        signing.at = Math.min(2, signing.at + 1);
+        sound.key();
+        drawLetters();
+      } else if (key === 'ArrowUp' || key === 'ArrowDown') {
+        e.preventDefault();
+        turn(signing.at, key === 'ArrowUp' ? 1 : -1);
+      } else if (key === 'ArrowLeft' || key === 'Backspace') {
+        signing.at = Math.max(0, signing.at - 1);
+        drawLetters();
+      } else if (key === 'ArrowRight') {
+        signing.at = Math.min(2, signing.at + 1);
+        drawLetters();
+      } else if (key === 'Enter' && document.activeElement?.tagName !== 'BUTTON') sign();
+    }
+  });
+  addEventListener('pointerdown', () => (idleAt = performance.now() + IDLE_MS));
+  addEventListener('contextmenu', (e) => e.preventDefault());
+
+  let shape = innerWidth / innerHeight < 0.95;
+  addEventListener('resize', () => {
+    const next = innerWidth / innerHeight < 0.95;
+    if (next === shape) return;
+    shape = next;
+    board.clear();
+    board.layout();
+    if (game && view === 'match') drawHud();
+  });
+
+  // ---------- clock ----------
+  let last = performance.now();
+  function frame(now) {
+    const dt = now - last;
+    last = now;
+    if ((view === 'match' || view === 'offer') && game) {
+      game.tick(dt);
+      const s = game.state;
+      if (s.phase === 'live') board.setTime(s.clock, s.finale ? number(s.players[s.gambler].score) : game.worth(), s.finale ? FINALE_MS : ROUND_MS);
+      for (const event of game.drain()) handle(event);
+    }
+    // Walk away and the board cleans itself for the next person in line.
+    const abandoned = view === 'match' && game && game.state.players[0].log.length >= 4 && game.state.players.every((p) => p.kind !== 'human' || p.log.slice(-4).every((l) => !l.answer));
+    if (abandoned || (view === 'result' && now > idleAt)) home();
+    requestAnimationFrame(frame);
+  }
+  store.onChange(() => {
+    const list = view === 'home' && !dialog.open && $('.today');
+    if (list) list.innerHTML = `<h2>${t().board}</h2>${scoreRows(5)}${prizeLine()}`;
+  });
+  home();
+  requestAnimationFrame(frame);
+}
+
+})();
+</script>
+</body>
+</html>
