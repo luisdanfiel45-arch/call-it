@@ -1,0 +1,14 @@
+{
+  "name": "call-it",
+  "version": "0.1.0",
+  "description": "A shotcaller test for esports booths, played in about 75 seconds. Zero dependencies, works offline.",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "calibrate": "node tools/calibrate.js",
+    "build": "node tools/build.js",
+    "start": "node tools/serve.js"
+  },
+  "engines": { "node": ">=20" }
+}
